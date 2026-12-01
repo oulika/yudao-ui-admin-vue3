@@ -95,3 +95,18 @@ export const DecisionDashboardApi = {
 }
 export interface DecisionAlert { id: number; metricId: number; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; createTime?: string; confirmedTime?: string; closedTime?: string; remark?: string }
 export const DecisionAlertApi = { getList: async (status?: string): Promise<DecisionAlert[]> => await request.get({ url: '/decision/alert/list', params: { status } }), confirm: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/alert/confirm', data: { id, remark } }) }, close: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/alert/close', data: { id, remark } }) } }
+export interface DecisionOrg { id?: number; orgCode: string; orgName: string; status: number; sort?: number }
+export interface DecisionDept { id?: number; orgId?: number; deptCode: string; deptName: string; parentId?: number; status: number; sort?: number }
+export interface DecisionStaff { id?: number; staffCode: string; staffName: string; deptId?: number; jobTitle?: string; employmentStatus: number; effectiveDate?: string; endDate?: string }
+
+export const DecisionDimensionApi = {
+  getOrgList: async (status?: number): Promise<DecisionOrg[]> => await request.get({ url: '/decision/dimension/org/list', params: { status } }),
+  createOrg: async (data: DecisionOrg): Promise<number> => await request.post({ url: '/decision/dimension/org/create', data }),
+  updateOrg: async (data: DecisionOrg): Promise<void> => { await request.put({ url: '/decision/dimension/org/update', data }) },
+  getDeptList: async (orgId?: number, status?: number): Promise<DecisionDept[]> => await request.get({ url: '/decision/dimension/dept/list', params: { orgId, status } }),
+  createDept: async (data: DecisionDept): Promise<number> => await request.post({ url: '/decision/dimension/dept/create', data }),
+  updateDept: async (data: DecisionDept): Promise<void> => { await request.put({ url: '/decision/dimension/dept/update', data }) },
+  getStaffList: async (deptId?: number, employmentStatus?: number): Promise<DecisionStaff[]> => await request.get({ url: '/decision/dimension/staff/list', params: { deptId, employmentStatus } }),
+  createStaff: async (data: DecisionStaff): Promise<number> => await request.post({ url: '/decision/dimension/staff/create', data }),
+  updateStaff: async (data: DecisionStaff): Promise<void> => { await request.put({ url: '/decision/dimension/staff/update', data }) }
+}
