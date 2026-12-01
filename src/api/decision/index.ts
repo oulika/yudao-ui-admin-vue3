@@ -79,3 +79,17 @@ export const DecisionImportApi = {
   getBatchList: async (status?: string): Promise<DecisionImportBatch[]> => await request.get({ url: '/decision/import/batch/list', params: { status } }),
   getIssues: async (batchId: number): Promise<DecisionDataQualityIssue[]> => await request.get({ url: '/decision/import/quality-issue/list', params: { batchId } })
 }
+export interface DecisionDashboardMetric {
+  metricId: number
+  dimensionType?: string
+  dimensionCode?: string
+  value?: number
+  dataStatus: 'NORMAL' | 'STALE' | 'MISSING'
+  dataTime?: string
+}
+
+export const DecisionDashboardApi = {
+  getLatestMetrics: async (metricIds?: number[]): Promise<DecisionDashboardMetric[]> => {
+    return await request.get({ url: '/decision/dashboard/latest-metrics', params: { metricIds: metricIds?.join(',') } })
+  }
+}
