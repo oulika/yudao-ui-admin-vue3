@@ -93,3 +93,5 @@ export const DecisionDashboardApi = {
     return await request.get({ url: '/decision/dashboard/latest-metrics', params: { metricIds: metricIds?.join(',') } })
   }
 }
+export interface DecisionAlert { id: number; metricId: number; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; createTime?: string; confirmedTime?: string; closedTime?: string; remark?: string }
+export const DecisionAlertApi = { getList: async (status?: string): Promise<DecisionAlert[]> => await request.get({ url: '/decision/alert/list', params: { status } }), confirm: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/alert/confirm', data: { id, remark } }) }, close: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/alert/close', data: { id, remark } }) } }
