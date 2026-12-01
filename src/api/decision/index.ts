@@ -33,3 +33,49 @@ export const DecisionDataSourceApi = {
     await request.put({ url: '/decision/data-source/update', data })
   }
 }
+export interface DecisionDataMapping {
+  id?: number
+  mappingCode: string
+  mappingName: string
+  sourceId?: number
+  targetTable: string
+  mappingJson: string
+  requiredColumns?: string
+  status?: number
+}
+
+export interface DecisionImportBatch {
+  id?: number
+  batchNo: string
+  sourceType: string
+  sourceId?: number
+  mappingId: number
+  fileUrl?: string
+  fileName: string
+  status: string
+  totalCount: number
+  successCount: number
+  failureCount: number
+  createTime?: string
+}
+
+export interface DecisionDataQualityIssue {
+  id: number
+  rowNo?: number
+  fieldName?: string
+  issueType: string
+  issueMessage: string
+  rawData?: string
+  status: number
+}
+
+export const DecisionMappingApi = {
+  getList: async (): Promise<DecisionDataMapping[]> => await request.get({ url: '/decision/data-mapping/list' }),
+  create: async (data: DecisionDataMapping): Promise<number> => await request.post({ url: '/decision/data-mapping/create', data }),
+  update: async (data: DecisionDataMapping): Promise<void> => { await request.put({ url: '/decision/data-mapping/update', data }) }
+}
+
+export const DecisionImportApi = {
+  getBatchList: async (status?: string): Promise<DecisionImportBatch[]> => await request.get({ url: '/decision/import/batch/list', params: { status } }),
+  getIssues: async (batchId: number): Promise<DecisionDataQualityIssue[]> => await request.get({ url: '/decision/import/quality-issue/list', params: { batchId } })
+}
