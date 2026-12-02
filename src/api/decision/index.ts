@@ -151,3 +151,14 @@ export const DecisionFinanceApi = {
   createMonthly: async (data: DecisionFinanceMonthly): Promise<number> => await request.post({ url: '/decision/finance/monthly/create', data }),
   updateMonthly: async (data: DecisionFinanceMonthly): Promise<void> => { await request.put({ url: '/decision/finance/monthly/update', data }) }
 }
+export interface DecisionCostAllocationRule { id?: number; ruleCode: string; ruleName: string; subjectCode: string; targetDeptId: number; allocationRatio: number; status: number; remark?: string }
+export interface DecisionCostAllocationBatch { id: number; periodMonth: string; status: string; sourceAmount: number; allocatedAmount: number; errorMessage?: string; createTime?: string }
+export interface DecisionCostAllocationDetail { id: number; batchId: number; sourceFinanceId: number; subjectCode: string; targetDeptId: number; allocationRatio: number; allocatedAmount: number }
+export const DecisionCostApi = {
+  getRules: async (params?: { subjectCode?: string; status?: number }): Promise<DecisionCostAllocationRule[]> => await request.get({ url: '/decision/cost/allocation/rule/list', params }),
+  createRule: async (data: DecisionCostAllocationRule): Promise<number> => await request.post({ url: '/decision/cost/allocation/rule/create', data }),
+  updateRule: async (data: DecisionCostAllocationRule): Promise<void> => { await request.put({ url: '/decision/cost/allocation/rule/update', data }) },
+  execute: async (periodMonth: string): Promise<number> => await request.post({ url: '/decision/cost/allocation/execute', data: { periodMonth } }),
+  getBatches: async (): Promise<DecisionCostAllocationBatch[]> => await request.get({ url: '/decision/cost/allocation/batch/list' }),
+  getDetails: async (batchId: number): Promise<DecisionCostAllocationDetail[]> => await request.get({ url: '/decision/cost/allocation/detail/list', params: { batchId } })
+}
