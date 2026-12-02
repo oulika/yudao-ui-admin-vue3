@@ -22,16 +22,12 @@ export interface DecisionDataSource {
   remark?: string
 }
 
+export interface DecisionDataSourceTestResult { sourceId: number; sourceCode: string; databaseProduct: string; databaseVersion: string; message: string }
 export const DecisionDataSourceApi = {
-  getList: async (sourceType?: string): Promise<DecisionDataSource[]> => {
-    return await request.get({ url: '/decision/data-source/list', params: { sourceType } })
-  },
-  create: async (data: DecisionDataSource): Promise<number> => {
-    return await request.post({ url: '/decision/data-source/create', data })
-  },
-  update: async (data: DecisionDataSource): Promise<void> => {
-    await request.put({ url: '/decision/data-source/update', data })
-  }
+  getList: async (sourceType?: string): Promise<DecisionDataSource[]> => await request.get({ url: '/decision/data-source/list', params: { sourceType } }),
+  create: async (data: DecisionDataSource): Promise<number> => await request.post({ url: '/decision/data-source/create', data }),
+  update: async (data: DecisionDataSource): Promise<void> => { await request.put({ url: '/decision/data-source/update', data }) },
+  testConnection: async (id: number): Promise<DecisionDataSourceTestResult> => await request.post({ url: '/decision/data-source/test-connection', params: { id } })
 }
 export interface DecisionDataMapping {
   id?: number

@@ -13,7 +13,7 @@
       <el-table-column prop="jdbcUrl" label="连接地址" min-width="240" show-overflow-tooltip />
       <el-table-column prop="passwordConfigKey" label="凭据配置键" min-width="160" />
       <el-table-column label="状态" width="90"><template #default="{ row }"><el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '停用' }}</el-tag></template></el-table-column>
-      <el-table-column label="操作" width="100" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openDialog(row)">编辑</el-button></template></el-table-column>
+      <el-table-column label="操作" width="170" fixed="right"><template #default="{ row }"><el-button link type="success" @click="testConnection(row)">测试连接</el-button><el-button link type="primary" @click="openDialog(row)">编辑</el-button></template></el-table-column>
     </el-table>
   </ContentWrap>
 
@@ -52,6 +52,7 @@ const rules: FormRules = { sourceCode: [{ required: true, message: '请填写来
 const getList = async () => { loading.value = true; try { list.value = await DecisionDataSourceApi.getList(sourceType.value) } finally { loading.value = false } }
 const openDialog = (row?: DecisionDataSource) => { Object.assign(form, emptyForm(), row || {}); dialogVisible.value = true }
 const submit = async () => { const valid = await formRef.value?.validate(); if (!valid) return; saving.value = true; try { if (form.id) await DecisionDataSourceApi.update(form); else await DecisionDataSourceApi.create(form); message.success('保存成功'); dialogVisible.value = false; await getList() } finally { saving.value = false } }
+const testConnection = async (row: DecisionDataSource) => { if (!row.id) return; const result = await DecisionDataSourceApi.testConnection(row.id); message.success(result.message + "：" + result.databaseProduct + " " + result.databaseVersion) }
 
 getList()
 </script>
