@@ -123,3 +123,7 @@ export const DecisionSyncApi = {
   trigger: async (templateId: number, parameterJson = '{}'): Promise<number> => await request.post({ url: '/decision/sync/trigger', data: { templateId, parameterJson } }),
   getExecutions: async (templateId?: number): Promise<DecisionSyncExecution[]> => await request.get({ url: '/decision/sync/execution/list', params: { templateId } })
 }
+export interface DecisionMetric { id: number; metricCode: string; metricName: string; domain: string; unit?: string; aggregationPeriod: string; status: number }
+export const DecisionMetricApi = {
+  getList: async (domain?: string): Promise<DecisionMetric[]> => await request.get({ url: '/decision/metric/list', params: { domain } })
+}
