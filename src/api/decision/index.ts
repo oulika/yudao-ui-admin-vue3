@@ -88,10 +88,11 @@ export interface DecisionDashboardMetric {
   dataTime?: string
 }
 
+export interface DecisionIndicatorSnapshot { id: number; metricId: number; dimensionType?: string; dimensionCode?: string; indicatorValue: number; periodStartDate: string; periodEndDate: string; dataStatus: string }
 export const DecisionDashboardApi = {
-  getLatestMetrics: async (metricIds?: number[]): Promise<DecisionDashboardMetric[]> => {
-    return await request.get({ url: '/decision/dashboard/latest-metrics', params: { metricIds: metricIds?.join(',') } })
-  }
+  getLatestMetrics: async (metricIds?: number[]): Promise<DecisionDashboardMetric[]> => await request.get({ url: '/decision/dashboard/latest-metrics', params: { metricIds: metricIds?.join(',') } }),
+  getTrend: async (metricId: number, params?: { dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/trend', params: { metricId, ...params } }),
+  getRanking: async (metricId: number, periodEndDate: string, dimensionType?: string, limit?: number): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/ranking', params: { metricId, periodEndDate, dimensionType, limit } })
 }
 export interface DecisionAlert { id: number; metricId: number; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; createTime?: string; confirmedTime?: string; closedTime?: string; remark?: string }
 export interface DecisionAlertRule { id?: number; ruleCode: string; ruleName: string; metricId: number; operatorType: string; thresholdValue: number; severity: string; dimensionType?: string; status: number }
