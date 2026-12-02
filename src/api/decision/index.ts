@@ -133,3 +133,21 @@ export const DecisionMetricApi = {
   createVersion: async (data: DecisionMetricVersion): Promise<number> => await request.post({ url: '/decision/metric/version/create', data }),
   publishVersion: async (id: number): Promise<void> => { await request.put({ url: '/decision/metric/version/publish', params: { id } }) }
 }
+export interface DecisionFinanceMonthly {
+  id?: number
+  periodMonth: string
+  deptId?: number
+  subjectCode: string
+  subjectName: string
+  financeType: 'INCOME' | 'EXPENSE' | 'RECEIVABLE'
+  amount: number
+  sourceBatchNo?: string
+  remark?: string
+  createTime?: string
+}
+
+export const DecisionFinanceApi = {
+  getMonthlyList: async (params?: { periodMonth?: string; deptId?: number; financeType?: string }): Promise<DecisionFinanceMonthly[]> => await request.get({ url: '/decision/finance/monthly/list', params }),
+  createMonthly: async (data: DecisionFinanceMonthly): Promise<number> => await request.post({ url: '/decision/finance/monthly/create', data }),
+  updateMonthly: async (data: DecisionFinanceMonthly): Promise<void> => { await request.put({ url: '/decision/finance/monthly/update', data }) }
+}
