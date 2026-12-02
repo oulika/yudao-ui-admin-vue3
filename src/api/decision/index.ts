@@ -173,3 +173,8 @@ export interface DecisionPerformanceResult { id?: number; schemeId: number; peri
 export const DecisionPerformanceResultApi = { getList: async (schemeId: number): Promise<DecisionPerformanceResult[]> => await request.get({ url: '/decision/performance/result/list', params: { schemeId } }), create: async (data: DecisionPerformanceResult): Promise<number> => await request.post({ url: '/decision/performance/result/create', data }) }
 export interface DecisionHrStructure { deptId?: number; jobTitle: string; staffCount: number; activeCount: number }
 export const DecisionHrApi = { getStructure: async (): Promise<DecisionHrStructure[]> => await request.get({ url: '/decision/hr/structure' }) }
+export interface DecisionQualityIndicator { id?: number; indicatorCode: string; indicatorName: string; unit?: string; direction: string; thresholdValue?: number; status: number; remark?: string }
+export const DecisionQualityApi = { getIndicators: async (): Promise<DecisionQualityIndicator[]> => await request.get({ url: '/decision/quality/indicator/list' }), createIndicator: async (data: DecisionQualityIndicator): Promise<number> => await request.post({ url: '/decision/quality/indicator/create', data }) }
+
+export interface DecisionQualityRecord { id?: number; indicatorId: number; periodMonth: string; deptId?: number; indicatorValue: number; remark?: string }
+export const DecisionQualityRecordApi = { getList: async (indicatorId: number): Promise<DecisionQualityRecord[]> => await request.get({ url: '/decision/quality/record/list', params: { indicatorId } }), create: async (data: DecisionQualityRecord): Promise<number> => await request.post({ url: '/decision/quality/record/create', data }) }
