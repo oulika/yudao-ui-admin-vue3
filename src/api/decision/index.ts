@@ -123,7 +123,13 @@ export const DecisionSyncApi = {
   trigger: async (templateId: number, parameterJson = '{}'): Promise<number> => await request.post({ url: '/decision/sync/trigger', data: { templateId, parameterJson } }),
   getExecutions: async (templateId?: number): Promise<DecisionSyncExecution[]> => await request.get({ url: '/decision/sync/execution/list', params: { templateId } })
 }
-export interface DecisionMetric { id: number; metricCode: string; metricName: string; domain: string; unit?: string; aggregationPeriod: string; status: number }
+export interface DecisionMetric { id?: number; metricCode: string; metricName: string; domain: string; unit?: string; aggregationPeriod: string; sourceType?: string; ownerDeptId?: number; status: number }
+export interface DecisionMetricVersion { id?: number; metricId: number; versionNo: string; effectiveStartDate: string; effectiveEndDate?: string; calculationRule: string; definition?: string; status?: number }
 export const DecisionMetricApi = {
-  getList: async (domain?: string): Promise<DecisionMetric[]> => await request.get({ url: '/decision/metric/list', params: { domain } })
+  getList: async (domain?: string): Promise<DecisionMetric[]> => await request.get({ url: '/decision/metric/list', params: { domain } }),
+  create: async (data: DecisionMetric): Promise<number> => await request.post({ url: '/decision/metric/create', data }),
+  update: async (data: DecisionMetric): Promise<void> => { await request.put({ url: '/decision/metric/update', data }) },
+  getVersions: async (metricId: number): Promise<DecisionMetricVersion[]> => await request.get({ url: '/decision/metric/version/list', params: { metricId } }),
+  createVersion: async (data: DecisionMetricVersion): Promise<number> => await request.post({ url: '/decision/metric/version/create', data }),
+  publishVersion: async (id: number): Promise<void> => { await request.put({ url: '/decision/metric/version/publish', params: { id } }) }
 }
