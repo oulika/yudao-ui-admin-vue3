@@ -115,3 +115,10 @@ export const DecisionDimensionApi = {
   createStaff: async (data: DecisionStaff): Promise<number> => await request.post({ url: '/decision/dimension/staff/create', data }),
   updateStaff: async (data: DecisionStaff): Promise<void> => { await request.put({ url: '/decision/dimension/staff/update', data }) }
 }
+export interface DecisionSqlTemplate { id: number; templateCode: string; templateName: string; sourceId: number; sourceType: string; sqlContent: string; status: number }
+export interface DecisionSyncExecution { id: number; templateId: number; triggerType: string; status: string; parameterJson?: string; retryCount?: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
+export const DecisionSyncApi = {
+  getTemplates: async (): Promise<DecisionSqlTemplate[]> => await request.get({ url: '/decision/sql-template/list' }),
+  trigger: async (templateId: number, parameterJson = '{}'): Promise<number> => await request.post({ url: '/decision/sync/trigger', data: { templateId, parameterJson } }),
+  getExecutions: async (templateId?: number): Promise<DecisionSyncExecution[]> => await request.get({ url: '/decision/sync/execution/list', params: { templateId } })
+}
