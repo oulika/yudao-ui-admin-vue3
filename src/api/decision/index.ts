@@ -178,3 +178,6 @@ export const DecisionQualityApi = { getIndicators: async (): Promise<DecisionQua
 
 export interface DecisionQualityRecord { id?: number; indicatorId: number; periodMonth: string; deptId?: number; indicatorValue: number; remark?: string }
 export const DecisionQualityRecordApi = { getList: async (indicatorId: number): Promise<DecisionQualityRecord[]> => await request.get({ url: '/decision/quality/record/list', params: { indicatorId } }), create: async (data: DecisionQualityRecord): Promise<number> => await request.post({ url: '/decision/quality/record/create', data }) }
+
+export interface DecisionQualityEvent { id?: number; eventNo: string; eventType: string; eventTitle: string; deptId?: number; occurTime: string; severity: string; status?: string; remark?: string }
+export const DecisionQualityEventApi = { getList: async (status?: string): Promise<DecisionQualityEvent[]> => await request.get({ url: '/decision/quality/event/list', params: { status } }), create: async (data: DecisionQualityEvent): Promise<number> => await request.post({ url: '/decision/quality/event/create', data }), handle: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/handle', params: { id } }) }, close: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/close', params: { id } }) } }
