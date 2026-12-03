@@ -189,3 +189,5 @@ export const DecisionKnowledgeApi = {
   createArticle: async (data: DecisionKnowledgeArticle): Promise<number> => await request.post({ url: '/decision/knowledge/article/create', data }),
   updateArticle: async (data: DecisionKnowledgeArticle): Promise<void> => { await request.put({ url: '/decision/knowledge/article/update', data }) }
 }
+export interface DecisionQualityReview { id?: number; reviewType: string; reviewDate: string; deptId?: number; subjectName: string; score?: number; result: string; issueDescription?: string; rectificationStatus: string; remark?: string }
+export const DecisionQualityReviewApi = { getList: async (reviewType?: string, rectificationStatus?: string): Promise<DecisionQualityReview[]> => await request.get({ url: '/decision/quality/review/list', params: { reviewType, rectificationStatus } }), create: async (data: DecisionQualityReview): Promise<number> => await request.post({ url: '/decision/quality/review/create', data }), update: async (data: DecisionQualityReview): Promise<void> => { await request.put({ url: '/decision/quality/review/update', data }) } }
