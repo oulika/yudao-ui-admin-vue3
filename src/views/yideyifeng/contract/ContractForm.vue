@@ -5,7 +5,7 @@
         <el-col :span="12"><el-form-item label="合同名称" prop="contractName"><el-input v-model="form.contractName" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="项目编号" prop="contractNo"><el-input v-model="form.contractNo" /></el-form-item></el-col><el-col :span="12"><el-form-item label="合同编号"><el-input v-model="form.actualContractNo" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="乙方公司名称"><el-input v-model="form.counterparty" /></el-form-item></el-col>
-        <el-col :span="12"><el-form-item label="合同金额"><el-input-number v-model="form.amount" :min="0" :precision="2" class="!w-100%" /></el-form-item></el-col><el-col :span="24"><el-form-item label="项目备注"><el-input v-model="form.remark" type="textarea" :rows="2" maxlength="1000" show-word-limit /></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="项目类型"><el-select v-model="form.projectType" class="!w-100%"><el-option label="建设" :value="1"/><el-option label="服务" :value="2"/><el-option label="其他" :value="3"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="合同金额"><el-input-number v-model="form.amount" :min="0" :precision="2" class="!w-100%" /></el-form-item></el-col><el-col :span="24"><el-form-item label="项目备注"><el-input v-model="form.remark" type="textarea" :rows="2" maxlength="1000" show-word-limit /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="开始时间" prop="startDate"><el-date-picker v-model="form.startDate" value-format="YYYY-MM-DD" class="!w-100%" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="结束时间" prop="endDate"><el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" class="!w-100%" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="合同状态"><el-select v-model="form.status" class="!w-100%"><el-option label="履行中" :value="0"/><el-option label="已到期" :value="1"/><el-option label="已终止" :value="2"/></el-select></el-form-item></el-col>
@@ -19,7 +19,7 @@
       <div v-hasPermi="['yideyifeng:contract:maintenance']">
         <el-divider content-position="left">信息科维护设置</el-divider>
         <el-row :gutter="20">
-          <el-col :span="12"><el-form-item label="维护周期"><el-select v-model="form.maintenanceCycle" clearable class="!w-100%"><el-option label="月度" :value="1"/><el-option label="季度" :value="2"/><el-option label="年度" :value="3"/><el-option label="自定义" :value="4"/></el-select></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="维护周期"><el-select v-model="form.maintenanceCycle" clearable class="!w-100%"><el-option label="月度" :value="1"/><el-option label="季度" :value="2"/><el-option label="年度" :value="3"/><el-option label="半年一次" :value="5"/><el-option label="自定义" :value="4"/></el-select></el-form-item></el-col>
           <el-col v-if="form.maintenanceCycle === 4" :span="12"><el-form-item label="周期天数"><el-input-number v-model="form.customCycleDays" :min="1"/></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="下次维护"><el-date-picker v-model="form.nextMaintenanceDate" value-format="YYYY-MM-DD" class="!w-100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="维护提醒"><el-input-number v-model="form.maintenanceRemindDays" :min="0"/><span class="ml-8px">天前</span></el-form-item></el-col><el-col :span="12"><el-form-item label="OA通知人"><el-select v-model="form.maintenanceNoticePerson" multiple clearable placeholder="请选择信息科负责人" class="!w-100%"><el-option v-for="name in maintenanceNoticePersons" :key="name" :label="name" :value="name"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="短信通知手机"><el-input :model-value="notifyMobileText" readonly placeholder="选择 OA 通知人后自动带出"/></el-form-item></el-col>
@@ -39,8 +39,9 @@ import ContractOaWorkflowList from './ContractOaWorkflowList.vue'
 const { t } = useI18n(); const message = useMessage(); const visible = ref(false); const loading = ref(false); const formType = ref('create'); const dialogTitle = ref(''); const formRef = ref()
 const maintenanceNoticePersons=['王利华','陈新','汤慧','张朝辉','王孝明','袁杰','沈嘉伟']
 const maintenanceNoticeMobiles:Record<string,string>={'陈新':'13681980043','王利华':'15001868406','张朝辉':'18930073706','王孝明':'18918398126','沈嘉伟':'13918287416','袁杰':'19121577719','汤慧':'18715140149'}
-const initial = (): Contract => ({ contractName:'', contractNo:'', startDate:'', endDate:'', status:0, smsNotify:false, oaNotify:false, expireRemindDays:30, maintenanceRemindDays:7, maintenanceMaterialRequirement:'上传维护报告、巡检记录、验收单等附件' })
+const initial = (): Contract => ({ contractName:'', contractNo:'', projectType:1, startDate:'', endDate:'', status:0, smsNotify:false, oaNotify:false, expireRemindDays:30, maintenanceRemindDays:7, maintenanceMaterialRequirement:'上传维护报告、巡检记录、验收单等附件' })
 const form = ref<Contract>(initial())
+watch(()=>form.value.maintenanceCycle,(cycle)=>{if(!cycle||form.value.nextMaintenanceDate)return;const date=new Date();if(cycle===1)date.setMonth(date.getMonth()+1);else if(cycle===2)date.setMonth(date.getMonth()+3);else if(cycle===3)date.setFullYear(date.getFullYear()+1);else if(cycle===5)date.setMonth(date.getMonth()+6);else if(cycle===4)date.setDate(date.getDate()+(form.value.customCycleDays||1));form.value.nextMaintenanceDate=date.toISOString().slice(0,10)})
 const notifyMobileText=computed(()=>form.value.maintenanceNoticePerson ? maintenanceNoticeMobiles[form.value.maintenanceNoticePerson] || '' : '')
 watch(()=>form.value.maintenanceNoticePerson,(person)=>{form.value.smsNotifyMobiles=person&&maintenanceNoticeMobiles[person]?[maintenanceNoticeMobiles[person]]:[]})
 const workflowDialogRef = ref()

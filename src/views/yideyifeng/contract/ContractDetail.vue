@@ -18,9 +18,9 @@
     <ProjectArchivePanel v-if="material.contractId" :contract-id="material.contractId" />
       </el-tab-pane>
       <el-tab-pane label="周期维护" name="maintenance" v-if="contract?.maintenanceCycle">
-    <div v-hasPermi="['yideyifeng:contract:maintenance']">
-      <el-form label-width="90px"><el-form-item label="材料附件"><UploadFile v-model="material.fileUrls" :limit="10" /></el-form-item><el-form-item label="维护说明"><el-input v-model="material.remark" type="textarea" /></el-form-item><el-form-item><el-button type="primary" v-hasPermi="['yideyifeng:contract:maintenance']" @click="uploadMaterial">提交维护材料</el-button></el-form-item></el-form>
-    </div>
+    <el-form label-width="90px"><el-form-item label="可选材料"><UploadFile v-model="material.fileUrls" :limit="10" /></el-form-item><el-form-item label="确认说明"><el-input v-model="material.remark" type="textarea" /></el-form-item><el-form-item><el-button @click="uploadMaterial">保存材料</el-button><el-button type="primary" @click="confirmMaintenance">确认本周期维护完成</el-button></el-form-item></el-form>
+    <el-divider content-position="left">维护确认历史</el-divider>
+    <el-table :data="confirmations" size="small"><el-table-column prop="dueDate" label="应维护日" width="120"/><el-table-column prop="confirmerName" label="确认人" width="100"/><el-table-column prop="confirmedTime" label="确认时间" width="180"/><el-table-column prop="remark" label="说明" min-width="180"/></el-table>
       </el-tab-pane>
       <el-tab-pane label="流程时间线" name="timeline">
     <el-timeline><el-timeline-item v-for="item in timeline" :key="item.id" :timestamp="formatDate(new Date(item.eventTime))" placement="top"><el-card shadow="never"><b>{{item.eventTitle}}</b><p>{{item.eventContent}}</p><ContractFileList v-if="item.fileUrls" class="mb-10px" :model-value="item.fileUrls" /><small>{{item.operatorName || '系统'}}</small></el-card></el-timeline-item></el-timeline>
@@ -29,13 +29,14 @@
   </el-drawer>
 </template>
 <script setup lang="ts">
-import { ContractApi, type Contract, type ContractTimeline } from '@/api/yideyifeng/contract'; import { formatDate } from '@/utils/formatTime'
+import { ContractApi, type Contract, type ContractTimeline, type ContractMaintenanceConfirmation } from '@/api/yideyifeng/contract'; import { formatDate } from '@/utils/formatTime'
 import ContractFileList from './ContractFileList.vue'
 import ContractOaWorkflowList from './ContractOaWorkflowList.vue'
 import ProjectArchivePanel from '../projectArchive/ProjectArchivePanel.vue'
-const visible=ref(false); const activeTab=ref('basic'); const contract=ref<Contract>(); const timeline=ref<ContractTimeline[]>([]); const material=reactive({contractId:0,fileUrls:'',remark:''}); const message=useMessage()
-const cycleText=(v?:number)=>({1:'月度',2:'季度',3:'年度',4:'自定义'}[v || 0] || '-')
-const open=async(id:number)=>{visible.value=true;activeTab.value='basic'; const [detail,events]=await Promise.all([ContractApi.get(id),ContractApi.getTimeline(id)]);contract.value=detail;timeline.value=events;material.contractId=id;material.fileUrls='';material.remark=''}; defineExpose({open})
-const uploadMaterial=async()=>{if(!material.fileUrls){message.warning('请先上传本周期维护材料');return}await ContractApi.uploadMaintenanceMaterial(material);message.success('维护材料已提交');timeline.value=await ContractApi.getTimeline(material.contractId);contract.value=await ContractApi.get(material.contractId)}
+const confirmations=ref<ContractMaintenanceConfirmation[]>([]);const visible=ref(false); const activeTab=ref('basic'); const contract=ref<Contract>(); const timeline=ref<ContractTimeline[]>([]); const material=reactive({contractId:0,fileUrls:'',remark:''}); const message=useMessage()
+const cycleText=(v?:number)=>({1:'月度',2:'季度',3:'年度',4:'自定义',5:'半年一次'}[v || 0] || '-')
+const open=async(id:number)=>{visible.value=true;activeTab.value='basic'; const [detail,events,history]=await Promise.all([ContractApi.get(id),ContractApi.getTimeline(id),ContractApi.getMaintenanceConfirmations(id)]);contract.value=detail;timeline.value=events;confirmations.value=history;material.contractId=id;material.fileUrls='';material.remark=''}; defineExpose({open})
+const uploadMaterial=async()=>{await ContractApi.uploadMaintenanceMaterial(material);message.success('维护材料已提交');timeline.value=await ContractApi.getTimeline(material.contractId);contract.value=await ContractApi.get(material.contractId)}
+const confirmMaintenance=async()=>{await message.confirm('确认本周期维护已完成？确认后将自动进入下一周期。');await ContractApi.confirmMaintenance(material);message.success('本周期维护已确认');await open(material.contractId)}
 const reloadTimeline=async()=>{timeline.value=await ContractApi.getTimeline(material.contractId)}
 </script>
