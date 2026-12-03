@@ -181,3 +181,10 @@ export const DecisionQualityRecordApi = { getList: async (indicatorId: number): 
 
 export interface DecisionQualityEvent { id?: number; eventNo: string; eventType: string; eventTitle: string; deptId?: number; occurTime: string; severity: string; status?: string; handledTime?: string; closeTime?: string; remark?: string }
 export const DecisionQualityEventApi = { getList: async (status?: string): Promise<DecisionQualityEvent[]> => await request.get({ url: '/decision/quality/event/list', params: { status } }), create: async (data: DecisionQualityEvent): Promise<number> => await request.post({ url: '/decision/quality/event/create', data }), handle: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/handle', params: { id } }) }, close: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/close', params: { id } }) } }
+
+export interface DecisionKnowledgeArticle { id?: number; articleCode: string; title: string; category: string; content: string; tags?: string; sourceReference?: string; status: number; updateTime?: string }
+export const DecisionKnowledgeApi = {
+  getArticleList: async (params?: { category?: string; keyword?: string }): Promise<DecisionKnowledgeArticle[]> => await request.get({ url: '/decision/knowledge/article/list', params }),
+  createArticle: async (data: DecisionKnowledgeArticle): Promise<number> => await request.post({ url: '/decision/knowledge/article/create', data }),
+  updateArticle: async (data: DecisionKnowledgeArticle): Promise<void> => { await request.put({ url: '/decision/knowledge/article/update', data }) }
+}
