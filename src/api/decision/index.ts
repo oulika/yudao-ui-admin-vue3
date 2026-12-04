@@ -191,3 +191,16 @@ export const DecisionKnowledgeApi = {
 }
 export interface DecisionQualityReview { id?: number; reviewType: string; reviewDate: string; deptId?: number; subjectName: string; score?: number; result: string; issueDescription?: string; rectificationStatus: string; remark?: string }
 export const DecisionQualityReviewApi = { getList: async (reviewType?: string, rectificationStatus?: string): Promise<DecisionQualityReview[]> => await request.get({ url: '/decision/quality/review/list', params: { reviewType, rectificationStatus } }), create: async (data: DecisionQualityReview): Promise<number> => await request.post({ url: '/decision/quality/review/create', data }), update: async (data: DecisionQualityReview): Promise<void> => { await request.put({ url: '/decision/quality/review/update', data }) } }
+export interface DecisionMessage { id: number; messageType: string; title: string; content?: string; severity?: string; businessType: string; businessId: number; status: 'UNREAD' | 'READ'; createTime?: string; readTime?: string }
+export const DecisionMessageApi = {
+  getList: async (status?: string): Promise<DecisionMessage[]> => await request.get({ url: '/decision/message/list', params: { status } }),
+  getUnreadCount: async (): Promise<number> => await request.get({ url: '/decision/message/unread-count' }),
+  refresh: async (): Promise<number> => await request.put({ url: '/decision/message/refresh' }),
+  markRead: async (id: number): Promise<void> => { await request.put({ url: '/decision/message/read', params: { id } }) }
+}
+export interface DecisionOperationReport { id: number; reportType: string; reportPeriod: string; periodStartDate: string; periodEndDate: string; metricCount: number; snapshotCount: number; openAlertCount: number; status: string; generatedTime?: string }
+export const DecisionOperationReportApi = {
+  getList: async (reportType?: string): Promise<DecisionOperationReport[]> => await request.get({ url: '/decision/operation/report/list', params: { reportType } }),
+  generate: async (reportType: string, referenceDate?: string): Promise<number> => await request.post({ url: '/decision/operation/report/generate', params: { reportType, referenceDate } }),
+  exportExcel: async (reportType?: string) => await request.download({ url: '/decision/operation/report/export-excel', params: { reportType } })
+}
