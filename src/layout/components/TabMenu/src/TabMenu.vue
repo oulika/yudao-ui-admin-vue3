@@ -95,7 +95,9 @@ export default defineComponent({
     // tab点击事件
     const tabClick = (item: AppRouteRecordRaw) => {
       if (isUrl(item.path)) {
-        window.open(item.path)
+        const target = new URL(item.path, window.location.origin)
+        if (target.origin === window.location.origin) push(target.pathname + target.search + target.hash)
+        else window.open(item.path, '_blank', 'noopener,noreferrer')
         return
       }
       const newPath = item.children ? item.path : item.path.split('/')[0]

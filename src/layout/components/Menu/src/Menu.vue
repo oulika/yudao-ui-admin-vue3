@@ -64,7 +64,9 @@ export default defineComponent({
       }
       // 自定义事件
       if (isUrl(index)) {
-        window.open(index)
+        const target = new URL(index, window.location.origin)
+        if (target.origin === window.location.origin) push(target.pathname + target.search + target.hash)
+        else window.open(index, '_blank', 'noopener,noreferrer')
       } else {
         push(index)
       }

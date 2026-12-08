@@ -150,6 +150,7 @@ export const DecisionMetricApi = {
   update: async (data: DecisionMetric): Promise<void> => { await request.put({ url: '/decision/metric/update', data }) },
   getVersions: async (metricId: number): Promise<DecisionMetricVersion[]> => await request.get({ url: '/decision/metric/version/list', params: { metricId } }),
   createVersion: async (data: DecisionMetricVersion): Promise<number> => await request.post({ url: '/decision/metric/version/create', data }),
+  updateVersion: async (data: DecisionMetricVersion): Promise<void> => { await request.put({ url: '/decision/metric/version/update', data }) },
   publishVersion: async (id: number): Promise<void> => { await request.put({ url: '/decision/metric/version/publish', params: { id } }) }
 }
 export interface DecisionFinanceMonthly {
