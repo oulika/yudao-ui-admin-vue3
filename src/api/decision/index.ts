@@ -95,6 +95,18 @@ export interface DecisionDashboardMetric {
   dataTime?: string
 }
 
+export interface DecisionDashboardWidget { id?: number; widgetType: 'CARD'|'TREND'|'RANKING'; metricId: number; title: string; dimensionType?: string; chartType?: 'LINE'|'BAR'; axisDirection?: 'HORIZONTAL'|'VERTICAL'; defaultDays?: number; displayLimit?: number; unit?: string; decimalPlaces?: number; showStatus?: boolean; showUpdateTime?: boolean; sort?: number; status?: number }
+export interface DecisionDimensionCodeMapping { id?: number; dimensionType: string; sourceCode: string; displayName: string; sort?: number; status?: number }
+export const DecisionDashboardConfigApi = {
+  getWidgets: async (widgetType?: string, status?: number): Promise<DecisionDashboardWidget[]> => await request.get({ url: '/decision/dashboard-config/widget/list', params: { widgetType, status } }),
+  createWidget: async (data: DecisionDashboardWidget): Promise<number> => await request.post({ url: '/decision/dashboard-config/widget/create', data }),
+  updateWidget: async (data: DecisionDashboardWidget): Promise<void> => { await request.put({ url: '/decision/dashboard-config/widget/update', data }) },
+  deleteWidget: async (id: number): Promise<void> => { await request.delete({ url: '/decision/dashboard-config/widget/delete', params: { id } }) },
+  getMappings: async (dimensionType?: string, status?: number): Promise<DecisionDimensionCodeMapping[]> => await request.get({ url: '/decision/dashboard-config/mapping/list', params: { dimensionType, status } }),
+  createMapping: async (data: DecisionDimensionCodeMapping): Promise<number> => await request.post({ url: '/decision/dashboard-config/mapping/create', data }),
+  updateMapping: async (data: DecisionDimensionCodeMapping): Promise<void> => { await request.put({ url: '/decision/dashboard-config/mapping/update', data }) },
+  deleteMapping: async (id: number): Promise<void> => { await request.delete({ url: '/decision/dashboard-config/mapping/delete', params: { id } }) }
+}
 export interface DecisionIndicatorSnapshot { id: number; metricId: number; dimensionType?: string; dimensionCode?: string; indicatorValue: number; periodStartDate: string; periodEndDate: string; dataStatus: string }
 export interface DecisionCalculationBatch { id: number; batchNo: string; metricId: number; metricVersionId: number; periodType: string; periodStartDate: string; periodEndDate: string; status: string; sourceCount: number; snapshotCount: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
 export interface DecisionCalculationRequest { metricId: number; periodType: string; periodStartDate: string; periodEndDate: string }
