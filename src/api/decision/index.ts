@@ -71,9 +71,20 @@ export const DecisionMappingApi = {
   update: async (data: DecisionDataMapping): Promise<void> => { await request.put({ url: '/decision/data-mapping/update', data }) }
 }
 
+export interface DecisionExcelImportPreview {
+  fileName: string
+  importType: string
+  periodMonth?: string
+  sheets: number
+  sampleRows: string[][]
+}
+
 export const DecisionImportApi = {
   getBatchList: async (status?: string): Promise<DecisionImportBatch[]> => await request.get({ url: '/decision/import/batch/list', params: { status } }),
-  getIssues: async (batchId: number): Promise<DecisionDataQualityIssue[]> => await request.get({ url: '/decision/import/quality-issue/list', params: { batchId } })
+  getIssues: async (batchId: number): Promise<DecisionDataQualityIssue[]> => await request.get({ url: '/decision/import/quality-issue/list', params: { batchId } }),
+  exportIssues: async (batchId: number) => await request.download({ url: '/decision/import/quality-issue/export', params: { batchId } }),
+  previewExcel: async (data: FormData): Promise<DecisionExcelImportPreview> => await request.upload({ url: '/decision/import/excel/preview', data }),
+  confirmExcel: async (data: FormData): Promise<number> => await request.upload({ url: '/decision/import/excel/confirm', data })
 }
 export interface DecisionDashboardMetric {
   metricId: number
@@ -85,8 +96,12 @@ export interface DecisionDashboardMetric {
 }
 
 export interface DecisionIndicatorSnapshot { id: number; metricId: number; dimensionType?: string; dimensionCode?: string; indicatorValue: number; periodStartDate: string; periodEndDate: string; dataStatus: string }
+export interface DecisionCalculationBatch { id: number; batchNo: string; metricId: number; metricVersionId: number; periodType: string; periodStartDate: string; periodEndDate: string; status: string; sourceCount: number; snapshotCount: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
+export interface DecisionCalculationRequest { metricId: number; periodType: string; periodStartDate: string; periodEndDate: string }
 export const DecisionDashboardApi = {
   getLatestMetrics: async (metricIds?: number[]): Promise<DecisionDashboardMetric[]> => await request.get({ url: '/decision/dashboard/latest-metrics', params: { metricIds: metricIds?.join(',') } }),
+  calculate: async (data: DecisionCalculationRequest): Promise<number> => await request.post({ url: '/decision/indicator/calculate', data }),
+  getCalculationBatches: async (metricId?: number): Promise<DecisionCalculationBatch[]> => await request.get({ url: '/decision/indicator/batch/list', params: { metricId } }),
   getTrend: async (metricId: number, params?: { dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/trend', params: { metricId, ...params } }),
   getRanking: async (metricId: number, periodEndDate: string, dimensionType?: string, limit?: number): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/ranking', params: { metricId, periodEndDate, dimensionType, limit } }),
   exportSnapshots: async (params: { metricId: number; dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }) => await request.download({ url: '/decision/dashboard/export-excel', params })
@@ -116,15 +131,18 @@ export const DecisionDimensionApi = {
   createStaff: async (data: DecisionStaff): Promise<number> => await request.post({ url: '/decision/dimension/staff/create', data }),
   updateStaff: async (data: DecisionStaff): Promise<void> => { await request.put({ url: '/decision/dimension/staff/update', data }) }
 }
-export interface DecisionSqlTemplate { id?: number; templateCode: string; templateName: string; sourceId?: number; sourceType: string; sqlContent: string; parameterSchema?: string; status: number; versionNo?: string }
-export interface DecisionSyncExecution { id: number; templateId: number; triggerType: string; status: string; parameterJson?: string; retryCount?: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
+export interface DecisionSqlTemplate { id?: number; templateCode: string; templateName: string; sourceId?: number; sourceType: string; sqlContent: string; parameterSchema?: string; mappingId?: number; scheduleEnabled?: number; scheduleCron?: string; nextRunTime?: string; maxRetryCount?: number; incrementalField?: string; incrementalValue?: string; status: number; versionNo?: string }
+export interface DecisionSyncExecution { id: number; templateId: number; triggerType: string; status: string; parameterJson?: string; importBatchId?: number; retryCount?: number; readCount?: number; successCount?: number; failureCount?: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
 export const DecisionSyncApi = {
   getTemplates: async (): Promise<DecisionSqlTemplate[]> => await request.get({ url: '/decision/sql-template/list' }),
   createTemplate: async (data: DecisionSqlTemplate): Promise<number> => await request.post({ url: '/decision/sql-template/create', data }),
+  updateTemplate: async (data: DecisionSqlTemplate): Promise<void> => { await request.put({ url: '/decision/sql-template/update', data }) },
   trigger: async (templateId: number, parameterJson = '{}'): Promise<number> => await request.post({ url: '/decision/sync/trigger', data: { templateId, parameterJson } }),
+  retry: async (id: number): Promise<number> => await request.post({ url: '/decision/sync/retry', params: { id } }),
   getExecutions: async (templateId?: number): Promise<DecisionSyncExecution[]> => await request.get({ url: '/decision/sync/execution/list', params: { templateId } })
 }
 export interface DecisionMetric { id?: number; metricCode: string; metricName: string; domain: string; unit?: string; aggregationPeriod: string; sourceType?: string; ownerDeptId?: number; status: number }
+export interface DecisionMetricCalculationRule { type: 'SUM' | 'AVG' | 'COUNT' | 'RATIO' | 'YOY' | 'MOM'; baseType?: 'SUM' | 'AVG' | 'COUNT'; numeratorMetricId?: number; denominatorMetricId?: number; multiplier?: number; scale?: number }
 export interface DecisionMetricVersion { id?: number; metricId: number; versionNo: string; effectiveStartDate: string; effectiveEndDate?: string; calculationRule: string; definition?: string; status?: number }
 export const DecisionMetricApi = {
   getList: async (domain?: string): Promise<DecisionMetric[]> => await request.get({ url: '/decision/metric/list', params: { domain } }),
@@ -150,8 +168,26 @@ export interface DecisionFinanceMonthly {
 export const DecisionFinanceApi = {
   getMonthlyList: async (params?: { periodMonth?: string; deptId?: number; financeType?: string }): Promise<DecisionFinanceMonthly[]> => await request.get({ url: '/decision/finance/monthly/list', params }),
   createMonthly: async (data: DecisionFinanceMonthly): Promise<number> => await request.post({ url: '/decision/finance/monthly/create', data }),
-  updateMonthly: async (data: DecisionFinanceMonthly): Promise<void> => { await request.put({ url: '/decision/finance/monthly/update', data }) }
+  updateMonthly: async (data: DecisionFinanceMonthly): Promise<void> => { await request.put({ url: '/decision/finance/monthly/update', data }) },
+  getBalanceSheet: async (periodMonth?: string): Promise<DecisionBalanceSheet> => await request.get({ url: '/decision/finance/monthly/balance-sheet', params: { periodMonth } })
 }
+
+export interface DecisionBalanceSheetLine {
+  statementSide: 'LEFT' | 'RIGHT'
+  lineNo: number
+  itemName: string
+  currentAmount?: number
+  openingAmount?: number
+}
+
+export interface DecisionBalanceSheet {
+  periodMonth?: string
+  periods: string[]
+  batchId?: number
+  summary: { assetTotal: number; liabilityTotal: number; netAssetTotal: number; balanceTotal: number }
+  lines: DecisionBalanceSheetLine[]
+}
+
 export interface DecisionCostAllocationRule { id?: number; ruleCode: string; ruleName: string; subjectCode: string; targetDeptId: number; allocationRatio: number; status: number; remark?: string }
 export interface DecisionCostAllocationBatch { id: number; periodMonth: string; status: string; sourceAmount: number; allocatedAmount: number; errorMessage?: string; createTime?: string }
 export interface DecisionCostAllocationDetail { id: number; batchId: number; sourceFinanceId: number; subjectCode: string; targetDeptId: number; allocationRatio: number; allocatedAmount: number }

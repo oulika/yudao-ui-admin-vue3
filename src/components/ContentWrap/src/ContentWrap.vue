@@ -17,9 +17,9 @@ defineProps({
 
 <template>
   <ElCard :body-style="bodyStyle" :class="[prefixCls, 'mb-15px']" shadow="never">
-    <template v-if="title" #header>
+    <template v-if="title || $slots.header" #header>
       <div class="flex items-center">
-        <span class="text-16px font-700">{{ title }}</span>
+        <span v-if="title" class="text-16px font-700">{{ title }}</span>
         <ElTooltip v-if="message" effect="dark" placement="right">
           <template #content>
             <div class="max-w-200px">{{ message }}</div>

@@ -53,7 +53,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
   {
     path: '/',
     component: Layout,
-    redirect: '/index',
+    redirect: import.meta.env.VITE_APP_EDITION === 'decision' ? '/decision/dashboard' : '/index',
     name: 'Home',
     meta: {},
     children: [

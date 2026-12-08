@@ -20,8 +20,8 @@
       <el-table-column :label="L.source" width="130"><template #default="{ row }">{{ sourceText(row.businessType) }}</template></el-table-column>
       <el-table-column :label="L.severity" width="105"><template #default="{ row }"><el-tag :type="severityType(row.severity)">{{ row.severity || '-' }}</el-tag></template></el-table-column>
       <el-table-column :label="L.status" width="100"><template #default="{ row }"><el-tag :type="row.status === 'UNREAD' ? 'danger' : 'success'">{{ row.status === 'UNREAD' ? L.unread : L.read }}</el-tag></template></el-table-column>
-      <el-table-column prop="createTime" :label="L.createdTime" min-width="170" />
-      <el-table-column prop="readTime" :label="L.readTime" min-width="170" />
+      <el-table-column prop="createTime" :label="L.createdTime" min-width="170" :formatter="dateFormatter" />
+      <el-table-column prop="readTime" :label="L.readTime" min-width="170" :formatter="dateFormatter" />
       <el-table-column :label="L.action" width="100" fixed="right"><template #default="{ row }"><el-button v-if="row.status === 'UNREAD'" link type="primary" @click="markRead(row)">{{ L.markRead }}</el-button><span v-else>-</span></template></el-table-column>
     </el-table>
   </ContentWrap>
@@ -29,6 +29,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { dateFormatter } from '@/utils/formatTime'
 import { DecisionMessageApi, type DecisionMessage } from '@/api/decision'
 
 defineOptions({ name: 'DecisionMessage' })

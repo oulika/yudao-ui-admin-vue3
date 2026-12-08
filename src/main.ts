@@ -47,6 +47,26 @@ import { setupWangEditorPlugin } from '@/views/bpm/model/form/PrintTemplate'
 
 import print from 'vue3-print-nb' // 打印插件
 
+const resetDecisionEditionCache = () => {
+  if (import.meta.env.VITE_APP_EDITION !== 'decision') return
+
+  const migrationKey = 'decision-auth-cache-v2'
+  if (window.localStorage.getItem(migrationKey)) return
+
+  ;[
+    'ACCESS_TOKEN',
+    'REFRESH_TOKEN',
+    'user',
+    'roleRouters',
+    'visitTenantId',
+    'tenantId',
+    'dictCache',
+    'loginForm'
+  ].forEach((key) => window.localStorage.removeItem(key))
+  window.localStorage.setItem(migrationKey, '1')
+}
+
+resetDecisionEditionCache()
 // 创建实例
 const setupAll = async () => {
   const app = createApp(App)

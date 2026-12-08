@@ -11,7 +11,7 @@
       </el-tab-pane>
       <el-tab-pane label="人员管理" name="staff">
         <div class="toolbar"><el-select v-model="staffDeptId" clearable filterable placeholder="全部科室" @change="loadStaff"><el-option v-for="item in departments" :key="item.id" :label="item.deptName" :value="item.id"/></el-select><el-button type="primary" @click="openStaffDialog()">新增人员</el-button></div>
-        <el-table v-loading="loading" :data="staffList" border><el-table-column prop="staffCode" label="工号" min-width="120"/><el-table-column prop="staffName" label="姓名" min-width="120"/><el-table-column label="所属科室" min-width="150"><template #default="{row}">{{deptName(row.deptId)}}</template></el-table-column><el-table-column prop="jobTitle" label="职务" min-width="150"/><el-table-column label="状态" width="100"><template #default="{row}"><el-tag :type="row.employmentStatus===1?'success':'info'">{{row.employmentStatus===1?'在职':'离职'}}</el-tag></template></el-table-column><el-table-column prop="effectiveDate" label="入职日期" width="120"/><el-table-column prop="endDate" label="离职日期" width="120"/><el-table-column label="操作" width="90" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openStaffDialog(row)">编辑</el-button></template></el-table-column></el-table>
+        <el-table v-loading="loading" :data="staffList" border><el-table-column prop="staffCode" label="工号" min-width="120"/><el-table-column prop="staffName" label="姓名" min-width="120"/><el-table-column label="所属科室" min-width="150"><template #default="{row}">{{deptName(row.deptId)}}</template></el-table-column><el-table-column prop="jobTitle" label="职务" min-width="150"/><el-table-column label="状态" width="100"><template #default="{row}"><el-tag :type="row.employmentStatus===1?'success':'info'">{{row.employmentStatus===1?'在职':'离职'}}</el-tag></template></el-table-column><el-table-column prop="effectiveDate" label="入职日期" width="120" :formatter="dateFormatter2"/><el-table-column prop="endDate" label="离职日期" width="120" :formatter="dateFormatter2"/><el-table-column label="操作" width="90" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openStaffDialog(row)">编辑</el-button></template></el-table-column></el-table>
       </el-tab-pane>
     </el-tabs>
   </ContentWrap>
@@ -23,6 +23,7 @@
 
 <script lang="ts" setup>
 import { computed, reactive, ref } from 'vue'
+import { dateFormatter2 } from '@/utils/formatTime'
 import type { FormInstance, FormRules } from 'element-plus'
 import { DecisionDimensionApi, type DecisionDept, type DecisionOrg, type DecisionStaff } from '@/api/decision'
 

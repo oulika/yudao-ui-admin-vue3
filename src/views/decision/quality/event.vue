@@ -18,11 +18,11 @@
       <el-table-column prop="eventType" label="事件类型" min-width="120" />
       <el-table-column prop="eventTitle" label="事件名称" min-width="200" show-overflow-tooltip />
       <el-table-column label="发生科室" min-width="130"><template #default="{ row }">{{ deptName(row.deptId) }}</template></el-table-column>
-      <el-table-column prop="occurTime" label="发生时间" min-width="170" />
+      <el-table-column prop="occurTime" label="发生时间" min-width="170" :formatter="dateFormatter" />
       <el-table-column label="等级" width="100"><template #default="{ row }"><el-tag :type="severityType(row.severity)">{{ row.severity }}</el-tag></template></el-table-column>
       <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag></template></el-table-column>
-      <el-table-column prop="handledTime" label="处理时间" min-width="170" />
-      <el-table-column prop="closeTime" label="关闭时间" min-width="170" />
+      <el-table-column prop="handledTime" label="处理时间" min-width="170" :formatter="dateFormatter" />
+      <el-table-column prop="closeTime" label="关闭时间" min-width="170" :formatter="dateFormatter" />
       <el-table-column label="操作" width="150" fixed="right"><template #default="{ row }"><el-button v-if="row.status === 'OPEN'" link type="primary" @click="handle(row)">开始处理</el-button><el-button v-if="row.status !== 'CLOSED'" link type="danger" @click="close(row)">关闭</el-button></template></el-table-column>
     </el-table>
   </ContentWrap>
@@ -40,6 +40,7 @@
 
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
+import { dateFormatter } from '@/utils/formatTime'
 import type { FormInstance, FormRules } from 'element-plus'
 import { DecisionDimensionApi, DecisionQualityEventApi, type DecisionDept, type DecisionQualityEvent } from '@/api/decision'
 
