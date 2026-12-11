@@ -280,3 +280,32 @@ export const DecisionExcelMetricMappingApi = {
   delete: async (id: number): Promise<void> => { await request.delete({ url: '/decision/excel-metric-mapping/delete', params: { id } }) }
 }
 export interface DecisionMetricDataPreview { facts: Record<string, any>[]; snapshots: Record<string, any>[] }
+export interface DecisionMetricDetailQuery {
+  id?: number
+  metricId: number
+  sourceId: number
+  configName: string
+  sqlContent: string
+  columnsJson?: string
+  defaultPageSize?: number
+  maxRangeDays?: number
+  exportRowLimit?: number
+  queryTimeoutSeconds?: number
+  status?: number
+}
+export interface DecisionDepartmentDetailPage {
+  columns: string[]
+  rows: Record<string, any>[]
+  pageNo: number
+  pageSize: number
+  hasNext: boolean
+  elapsedMillis: number
+}
+export const DecisionDepartmentAnalysisApi = {
+  getDetailConfig: async (metricId: number): Promise<DecisionMetricDetailQuery | null> =>
+    await request.get({ url: '/decision/department-analysis/detail-config/get', params: { metricId } }),
+  saveDetailConfig: async (data: DecisionMetricDetailQuery): Promise<number> =>
+    await request.post({ url: '/decision/department-analysis/detail-config/save', data }),
+  getDetailPage: async (params: { metricId: number; deptCode: string; startDate: string; endDate: string; pageNo: number; pageSize: number }): Promise<DecisionDepartmentDetailPage> =>
+    await request.get({ url: '/decision/department-analysis/detail/page', params })
+}
