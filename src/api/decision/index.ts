@@ -125,10 +125,15 @@ export const DecisionDashboardApi = {
   getRanking: async (metricId: number, periodEndDate: string, dimensionType?: string, limit?: number): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/ranking', params: { metricId, periodEndDate, dimensionType, limit } }),
   exportSnapshots: async (params: { metricId: number; dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }) => await request.download({ url: '/decision/dashboard/export-excel', params })
 }
-export interface DecisionAlert { id: number; metricId: number; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; createTime?: string; confirmedTime?: string; closedTime?: string; remark?: string }
+export interface DecisionAlert { id: number; ruleId?: number; metricId: number; dimensionType?: string; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; ownerUserId?: number; ownerName?: string; createTime?: string; confirmedTime?: string; handlingResult?: string; handledTime?: string; verifierName?: string; verificationResult?: string; verifiedTime?: string; closedTime?: string; remark?: string }
+export interface DecisionAlertAction { id: number; alertId: number; actionType: string; fromStatus?: string; toStatus: string; operatorName?: string; ownerUserId?: number; ownerName?: string; actionRemark?: string; createTime?: string }
 export interface DecisionAlertRule { id?: number; ruleCode: string; ruleName: string; metricId: number; operatorType: string; thresholdValue: number; severity: string; dimensionType?: string; status: number }
+export interface DecisionAlertActionRequest { id: number; action: 'CONFIRM'|'ASSIGN'|'RESOLVE'|'VERIFY'; ownerUserId?: number; ownerName?: string; remark?: string; verificationResult?: 'PASS'|'REJECT' }
 export const DecisionAlertApi = {
   getList: async (status?: string): Promise<DecisionAlert[]> => await request.get({ url: '/decision/alert/list', params: { status } }),
+  get: async (id: number): Promise<DecisionAlert> => await request.get({ url: '/decision/alert/get', params: { id } }),
+  getActions: async (id: number): Promise<DecisionAlertAction[]> => await request.get({ url: '/decision/alert/action/list', params: { id } }),
+  action: async (data: DecisionAlertActionRequest): Promise<void> => { await request.put({ url: '/decision/alert/action', data }) },
   confirm: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/alert/confirm', data: { id, remark } }) },
   close: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/alert/close', data: { id, remark } }) },
   getRuleList: async (metricId?: number, status?: number): Promise<DecisionAlertRule[]> => await request.get({ url: '/decision/alert/rule/list', params: { metricId, status } }),
