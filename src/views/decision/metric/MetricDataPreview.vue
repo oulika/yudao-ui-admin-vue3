@@ -1,0 +1,12 @@
+﻿<template>
+  <div v-if="metricId" class="preview-entry"><el-button type="primary" plain @click="open">查看导入数据与月度结果</el-button><span>用于核对 Excel 数据是否已进入指标计算。</span></div>
+  <el-dialog v-model="visible" title="指标数据预览" width="980px" append-to-body><el-tabs v-model="tab">
+    <el-tab-pane label="月度计算结果" name="snapshot"><el-table v-loading="loading" :data="data.snapshots" border empty-text="暂无计算结果，请检查指标版本是否已发布"><el-table-column prop="period_end_date" label="月份" width="120" :formatter="dateCell"/><el-table-column prop="dimension_code" label="维度" min-width="140"><template #default="{row}">{{row.dimension_code||'全院'}}</template></el-table-column><el-table-column prop="indicator_value" label="指标值" min-width="130"/><el-table-column prop="source_count" label="来源记录数" width="110"/><el-table-column prop="data_status" label="数据状态" width="110"/></el-table></el-tab-pane>
+    <el-tab-pane label="Excel 原始事实" name="fact"><el-table v-loading="loading" :data="data.facts" border empty-text="暂无 Excel 映射数据"><el-table-column prop="occur_date" label="数据月份" width="120" :formatter="dateCell"/><el-table-column prop="dimension_code" label="维度" min-width="140"><template #default="{row}">{{row.dimension_code||'全院'}}</template></el-table-column><el-table-column prop="numeric_value" label="原始数值" min-width="130"/><el-table-column prop="file_name" label="来源文件" min-width="220" show-overflow-tooltip/><el-table-column prop="batch_no" label="导入批次" min-width="190"/></el-table></el-tab-pane>
+  </el-tabs><template #footer><el-button @click="visible=false">关闭</el-button><el-button type="primary" @click="load">刷新</el-button></template></el-dialog>
+</template>
+<script lang="ts" setup>
+import { reactive, ref } from 'vue'; import dayjs from 'dayjs'; import { DecisionMetricApi, type DecisionMetricDataPreview } from '@/api/decision'
+const props=defineProps<{metricId?:number}>(); const visible=ref(false); const loading=ref(false); const tab=ref('snapshot'); const data=reactive<DecisionMetricDataPreview>({facts:[],snapshots:[]}); const load=async()=>{if(!props.metricId)return;loading.value=true;try{Object.assign(data,await DecisionMetricApi.getDataPreview(props.metricId,60))}finally{loading.value=false}}; const open=()=>{visible.value=true;load()}; const dateCell=(row:any,column:any)=>{const value=row[column.property];return value?dayjs(value).format('YYYY-MM-DD'):'-'}
+</script>
+<style scoped>.preview-entry{display:flex;align-items:center;gap:12px;margin-top:14px;color:var(--el-text-color-secondary);font-size:13px}</style>

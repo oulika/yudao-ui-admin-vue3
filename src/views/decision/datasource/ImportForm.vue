@@ -1,4 +1,5 @@
 <template>
+  <ExcelMetricMapping />
   <ContentWrap title="字段映射">
     <template #header><div class="toolbar"><el-button type="primary" @click="openMapping()">新增映射</el-button></div></template>
     <el-table v-loading="mappingLoading" :data="mappings" border>
@@ -24,6 +25,7 @@
       <el-table-column label="操作" width="180"><template #default="{ row }">
         <el-button link type="primary" @click="showIssues(row)">问题明细</el-button>
         <el-button v-if="row.failureCount > 0" link @click="exportIssues(row)">下载错误</el-button>
+        <el-button v-if="row.sourceType === 'EXCEL'" link type="success" v-hasPermi="['decision:import:execute']" @click="recalculate(row)">重新计算</el-button>
       </template></el-table-column>
     </el-table>
   </ContentWrap>
@@ -81,9 +83,9 @@
     </el-table>
   </el-dialog>
 
-  <el-dialog v-model="issueVisible" title="质量问题明细" width="900px">
+  <el-dialog v-model="issueVisible" title="质量问题明细" width="1100px">
     <template #header><div class="toolbar"><span>质量问题明细</span><el-button v-if="currentBatchId" @click="downloadCurrentIssues">下载 CSV</el-button></div></template>
-    <el-table :data="issues" border><el-table-column prop="rowNo" label="行号" width="70" /><el-table-column prop="fieldName" label="字段" width="130" /><el-table-column prop="issueType" label="类型" width="130" /><el-table-column prop="issueMessage" label="说明" min-width="220" /><el-table-column prop="rawData" label="原始数据" min-width="280" show-overflow-tooltip /></el-table>
+    <el-table :data="issues" border><el-table-column prop="rowNo" label="行号" width="70" /><el-table-column prop="fieldName" label="字段" width="120" /><el-table-column prop="issueType" label="类型" width="130" /><el-table-column prop="issueMessage" label="说明" min-width="200" /><el-table-column prop="rawData" label="原始数据" min-width="220" show-overflow-tooltip /><el-table-column label="状态" width="90"><template #default="{ row }"><el-tag :type="row.status === 'OPEN' ? 'danger' : 'success'">{{ row.status === 'OPEN' ? '待处理' : row.status === 'RESOLVED' ? '已解决' : '已忽略' }}</el-tag></template></el-table-column><el-table-column label="操作" width="130" fixed="right"><template #default="{ row }"><template v-if="row.status === 'OPEN'"><el-button link type="success" v-hasPermi="['decision:import:handle']" @click="resolveIssue(row)">解决</el-button><el-button link type="info" v-hasPermi="['decision:import:handle']" @click="ignoreIssue(row)">忽略</el-button></template></template></el-table-column></el-table>
   </el-dialog>
 
   <el-dialog v-model="importVisible" title="导入决策数据" width="720px" destroy-on-close>
@@ -95,6 +97,7 @@
 </template>
 
 <script lang="ts" setup>
+import ExcelMetricMapping from './ExcelMetricMapping.vue'
 import { computed, reactive, ref } from 'vue'
 import type { FormInstance, FormRules, UploadFile } from 'element-plus'
 import { dateFormatter } from '@/utils/formatTime'
@@ -136,6 +139,9 @@ const showExecutionIssues=async(row:DecisionSyncExecution)=>{if(!row.importBatch
 const saveBlob=(data:Blob,name:string)=>download.excel(data,name)
 const exportIssues=async(row:DecisionImportBatch)=>{if(row.id)saveBlob(await DecisionImportApi.exportIssues(row.id),`quality-issues-${row.id}.csv`)}
 const downloadCurrentIssues=async()=>{if(currentBatchId.value)saveBlob(await DecisionImportApi.exportIssues(currentBatchId.value),`quality-issues-${currentBatchId.value}.csv`)}
+const recalculate=async(row:DecisionImportBatch)=>{if(!row.id)return;await message.confirm('确认重新执行该批次关联指标计算？');await DecisionImportApi.recalculate(row.id);message.success('重新计算完成');await loadBatches()}
+const resolveIssue=async(row:DecisionDataQualityIssue)=>{const batch=await message.prompt('可选填写修正后的导入批次 ID','解决质量问题',{inputPlaceholder:'不关联批次可留空',inputPattern:/^\d*$|^$/,inputErrorMessage:'请输入数字批次 ID'});const note=await message.prompt('请输入处理说明','解决质量问题',{inputPlaceholder:'说明修正方式或核验结果'});await DecisionImportApi.resolveIssue(row.id,batch.value?Number(batch.value):undefined,note.value);message.success('问题已标记为已解决');if(currentBatchId.value)issues.value=await DecisionImportApi.getIssues(currentBatchId.value)}
+const ignoreIssue=async(row:DecisionDataQualityIssue)=>{const {value}=await message.prompt('请输入忽略原因','忽略质量问题',{inputPlaceholder:'请说明该问题无需处理的依据'});await DecisionImportApi.ignoreIssue(row.id,value);message.success('问题已忽略');if(currentBatchId.value)issues.value=await DecisionImportApi.getIssues(currentBatchId.value)}
 const openImport=()=>{selectedFile.value=undefined;preview.value=undefined;importVisible.value=true}
 const fileChanged=(file:UploadFile)=>{selectedFile.value=file.raw;preview.value=undefined}
 const formData=()=>{const data=new FormData();data.append('file',selectedFile.value as Blob);return data}

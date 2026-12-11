@@ -62,7 +62,11 @@ export interface DecisionDataQualityIssue {
   issueType: string
   issueMessage: string
   rawData?: string
-  status: number
+  status: string
+  resolvedBy?: number
+  resolvedTime?: string
+  resolutionRemark?: string
+  correctedBatchId?: number
 }
 
 export const DecisionMappingApi = {
@@ -84,7 +88,10 @@ export const DecisionImportApi = {
   getIssues: async (batchId: number): Promise<DecisionDataQualityIssue[]> => await request.get({ url: '/decision/import/quality-issue/list', params: { batchId } }),
   exportIssues: async (batchId: number) => await request.download({ url: '/decision/import/quality-issue/export', params: { batchId } }),
   previewExcel: async (data: FormData): Promise<DecisionExcelImportPreview> => await request.upload({ url: '/decision/import/excel/preview', data }),
-  confirmExcel: async (data: FormData): Promise<number> => await request.upload({ url: '/decision/import/excel/confirm', data })
+  confirmExcel: async (data: FormData): Promise<number> => await request.upload({ url: '/decision/import/excel/confirm', data }),
+  recalculate: async (batchId: number): Promise<void> => { await request.put({ url: '/decision/import/batch/recalculate', params: { batchId } }) },
+  resolveIssue: async (id: number, correctedBatchId?: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/import/quality-issue/resolve', params: { id, correctedBatchId, remark } }) },
+  ignoreIssue: async (id: number, remark?: string): Promise<void> => { await request.put({ url: '/decision/import/quality-issue/ignore', params: { id, remark } }) }
 }
 export interface DecisionDashboardMetric {
   metricId: number
@@ -163,7 +170,8 @@ export const DecisionMetricApi = {
   getVersions: async (metricId: number): Promise<DecisionMetricVersion[]> => await request.get({ url: '/decision/metric/version/list', params: { metricId } }),
   createVersion: async (data: DecisionMetricVersion): Promise<number> => await request.post({ url: '/decision/metric/version/create', data }),
   updateVersion: async (data: DecisionMetricVersion): Promise<void> => { await request.put({ url: '/decision/metric/version/update', data }) },
-  publishVersion: async (id: number): Promise<void> => { await request.put({ url: '/decision/metric/version/publish', params: { id } }) }
+  publishVersion: async (id: number): Promise<void> => { await request.put({ url: '/decision/metric/version/publish', params: { id } }) },
+  getDataPreview: async (metricId: number, limit = 24): Promise<DecisionMetricDataPreview> => await request.get({ url: '/decision/metric/data-preview', params: { metricId, limit } })
 }
 export interface DecisionFinanceMonthly {
   id?: number
@@ -229,8 +237,14 @@ export const DecisionQualityApi = { getIndicators: async (): Promise<DecisionQua
 export interface DecisionQualityRecord { id?: number; indicatorId: number; periodMonth: string; deptId?: number; indicatorValue: number; remark?: string }
 export const DecisionQualityRecordApi = { getList: async (indicatorId: number): Promise<DecisionQualityRecord[]> => await request.get({ url: '/decision/quality/record/list', params: { indicatorId } }), create: async (data: DecisionQualityRecord): Promise<number> => await request.post({ url: '/decision/quality/record/create', data }) }
 
-export interface DecisionQualityEvent { id?: number; eventNo: string; eventType: string; eventTitle: string; deptId?: number; occurTime: string; severity: string; status?: string; handledTime?: string; closeTime?: string; remark?: string }
-export const DecisionQualityEventApi = { getList: async (status?: string): Promise<DecisionQualityEvent[]> => await request.get({ url: '/decision/quality/event/list', params: { status } }), create: async (data: DecisionQualityEvent): Promise<number> => await request.post({ url: '/decision/quality/event/create', data }), handle: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/handle', params: { id } }) }, close: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/close', params: { id } }) } }
+export interface DecisionQualityEvent { id?: number; eventNo: string; eventType: string; eventTitle: string; deptId?: number; occurTime: string; severity: string; status?: string; handlerId?: number; handledTime?: string; handlingOpinion?: string; rectificationFiles?: string; reviewerId?: number; reviewResult?: string; reviewedTime?: string; closeTime?: string; remark?: string }
+export const DecisionQualityEventApi = {
+  getList: async (status?: string): Promise<DecisionQualityEvent[]> => await request.get({ url: '/decision/quality/event/list', params: { status } }),
+  create: async (data: DecisionQualityEvent): Promise<number> => await request.post({ url: '/decision/quality/event/create', data }),
+  handle: async (id: number, opinion: string, rectificationFiles?: string): Promise<void> => { await request.put({ url: '/decision/quality/event/handle', params: { id, opinion, rectificationFiles } }) },
+  review: async (id: number, result: 'APPROVED' | 'REJECTED'): Promise<void> => { await request.put({ url: '/decision/quality/event/review', params: { id, result } }) },
+  close: async (id: number): Promise<void> => { await request.put({ url: '/decision/quality/event/close', params: { id } }) }
+}
 
 export interface DecisionKnowledgeArticle { id?: number; articleCode: string; title: string; category: string; content: string; tags?: string; sourceReference?: string; status: number; updateTime?: string }
 export const DecisionKnowledgeApi = {
@@ -253,3 +267,11 @@ export const DecisionOperationReportApi = {
   generate: async (reportType: string, referenceDate?: string): Promise<number> => await request.post({ url: '/decision/operation/report/generate', params: { reportType, referenceDate } }),
   exportExcel: async (reportType?: string) => await request.download({ url: '/decision/operation/report/export-excel', params: { reportType } })
 }
+export interface DecisionExcelMetricMapping { id?: number; mappingName: string; importType: string; itemName?: string; valueField: string; metricId: number; dimensionType?: string; useSourceDimension?: number; status?: number }
+export const DecisionExcelMetricMappingApi = {
+  getList: async (importType?: string): Promise<DecisionExcelMetricMapping[]> => await request.get({ url: '/decision/excel-metric-mapping/list', params: { importType } }),
+  create: async (data: DecisionExcelMetricMapping): Promise<number> => await request.post({ url: '/decision/excel-metric-mapping/create', data }),
+  update: async (data: DecisionExcelMetricMapping): Promise<number> => await request.put({ url: '/decision/excel-metric-mapping/update', data }),
+  delete: async (id: number): Promise<void> => { await request.delete({ url: '/decision/excel-metric-mapping/delete', params: { id } }) }
+}
+export interface DecisionMetricDataPreview { facts: Record<string, any>[]; snapshots: Record<string, any>[] }
