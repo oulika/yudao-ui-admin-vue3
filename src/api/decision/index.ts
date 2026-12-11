@@ -306,6 +306,10 @@ export const DecisionDepartmentAnalysisApi = {
     await request.get({ url: '/decision/department-analysis/detail-config/get', params: { metricId } }),
   saveDetailConfig: async (data: DecisionMetricDetailQuery): Promise<number> =>
     await request.post({ url: '/decision/department-analysis/detail-config/save', data }),
+  testDetailConfig: async (data: DecisionMetricDetailQuery, params: { metricId: number; deptCode: string; startDate: string; endDate: string }): Promise<DecisionDepartmentDetailPage> =>
+    await request.post({ url: '/decision/department-analysis/detail-config/test', data, params }),
   getDetailPage: async (params: { metricId: number; deptCode: string; startDate: string; endDate: string; pageNo: number; pageSize: number }): Promise<DecisionDepartmentDetailPage> =>
-    await request.get({ url: '/decision/department-analysis/detail/page', params })
+    await request.get({ url: '/decision/department-analysis/detail/page', params }),
+  exportDetails: async (params: { metricId: number; deptCode: string; startDate: string; endDate: string }) =>
+    await request.download({ url: '/decision/department-analysis/detail/export', params })
 }
