@@ -60,9 +60,13 @@ const styles = computed(() => {
   }
 })
 
+const emitChart = defineEmits<{ (event: 'series-click', index: number): void }>()
 const initChart = () => {
   if (unref(elRef) && props.options) {
     echartRef = echarts.init(unref(elRef) as HTMLElement)
+    echartRef.on('click', params => {
+      if (params.componentType === 'series') emitChart('series-click', params.dataIndex)
+    })
     echartRef?.setOption(unref(options))
   }
 }

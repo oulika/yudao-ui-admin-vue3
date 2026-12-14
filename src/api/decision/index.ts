@@ -114,7 +114,7 @@ export const DecisionDashboardConfigApi = {
   updateMapping: async (data: DecisionDimensionCodeMapping): Promise<void> => { await request.put({ url: '/decision/dashboard-config/mapping/update', data }) },
   deleteMapping: async (id: number): Promise<void> => { await request.delete({ url: '/decision/dashboard-config/mapping/delete', params: { id } }) }
 }
-export interface DecisionIndicatorSnapshot { id: number; metricId: number; dimensionType?: string; dimensionCode?: string; indicatorValue: number; periodStartDate: string; periodEndDate: string; dataStatus: string }
+export interface DecisionIndicatorSnapshot { calculationBatchId: number; metricVersionId: number; id: number; metricId: number; dimensionType?: string; dimensionCode?: string; indicatorValue: number; periodStartDate: string; periodEndDate: string; dataStatus: string }
 export interface DecisionCalculationBatch { id: number; batchNo: string; metricId: number; metricVersionId: number; periodType: string; periodStartDate: string; periodEndDate: string; status: string; sourceCount: number; snapshotCount: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
 export interface DecisionCalculationRequest { metricId: number; periodType: string; periodStartDate: string; periodEndDate: string }
 export const DecisionDashboardApi = {

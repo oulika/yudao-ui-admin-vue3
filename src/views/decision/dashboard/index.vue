@@ -8,6 +8,7 @@
           unlink-panels class="date-range" @change="handleRangeChange" />
         <span class="refresh-time">更新时间：{{ refreshedAt }}</span>
         <el-tag :type="healthStatus === 'UP' ? 'success' : 'danger'">平台状态：{{ healthStatus }}</el-tag>
+        <DataHealth :is-stale="isStale" />
         <el-button :loading="loading" @click="loadDashboard">刷新</el-button>
       </div>
     </div>
@@ -31,7 +32,7 @@
     <el-col v-for="chart in charts" :key="chart.config.id" :xs="24" :sm="24" :md="12" :lg="12" class="mb-16">
       <el-card shadow="never" class="chart-card">
         <template #header><div class="chart-title"><span>{{ chart.config.title }}</span><span class="chart-axis">{{ axisDescription(chart.config) }}</span></div></template>
-        <Echart v-if="chart.records.length" :height="320" :options="chart.options" />
+        <Echart v-if="chart.records.length" :height="320" :options="chart.options" @series-click="openDepartment(chart, $event)" />
         <el-empty v-else description="所选区间暂无可用指标数据" />
       </el-card>
     </el-col>
@@ -42,6 +43,9 @@
 import { computed, onMounted, ref } from 'vue'
 import type { EChartsOption } from 'echarts'
 import dayjs from 'dayjs'
+import DataHealth from './DataHealth.vue'
+import { useRouter } from 'vue-router'
+import { checkPermi } from '@/utils/permission'
 import { formatDate } from '@/utils/formatTime'
 import { DecisionApi, DecisionDashboardApi, DecisionDashboardConfigApi, DecisionMetricApi,
   type DecisionDashboardMetric, type DecisionDashboardWidget, type DecisionDimensionCodeMapping,
@@ -50,6 +54,16 @@ import { DecisionApi, DecisionDashboardApi, DecisionDashboardConfigApi, Decision
 defineOptions({ name: 'DecisionDashboard' })
 type CardView = { key: string; title: string; metric: DecisionDashboardMetric; config: DecisionDashboardWidget }
 type ChartView = { config: DecisionDashboardWidget; records: DecisionIndicatorSnapshot[]; options: EChartsOption }
+const router = useRouter()
+function openDepartment(chart: ChartView, index: number) {
+  const row = chart.records[index]
+  if (chart.config.widgetType !== 'RANKING' || row?.dimensionType !== 'DEPT' || !row.dimensionCode) return
+  if (!checkPermi(['decision:department-analysis:query'])) return
+  router.push({ path: '/decision/department-analysis', query: {
+    metricId: String(chart.config.metricId), deptCode: row.dimensionCode,
+    startDate: dateRange.value[0], endDate: row.periodEndDate
+  } })
+}
 const healthStatus = ref('CHECKING'), loading = ref(false), metrics = ref<DecisionDashboardMetric[]>([])
 const catalog = ref<DecisionMetric[]>([]), widgets = ref<DecisionDashboardWidget[]>([])
 const mappings = ref<DecisionDimensionCodeMapping[]>([]), charts = ref<ChartView[]>([]), refreshedAt = ref('-')
@@ -79,17 +93,50 @@ const missingCount = computed(() => visibleCards.value.filter(item => item.metri
 const labelFor = (type?: string, code?: string) => mappings.value.find(item => item.dimensionType === type && item.sourceCode === code)?.displayName || code || '全院'
 const dateText = (value: unknown) => Array.isArray(value) ? value.map((p, i) => i ? String(p).padStart(2, '0') : String(p)).join('-') : String(value || '')
 const normalize = (item: DecisionIndicatorSnapshot): DecisionIndicatorSnapshot => ({ ...item, periodStartDate: dateText(item.periodStartDate), periodEndDate: dateText(item.periodEndDate) })
-const aggregateByPeriod = (source: DecisionIndicatorSnapshot[]) => {
+const aggregateByPeriod = async (metricId: number, source: DecisionIndicatorSnapshot[]) => {
   const periods = new Map<string, DecisionIndicatorSnapshot[]>()
-  source.forEach(item => periods.set(item.periodEndDate, [...(periods.get(item.periodEndDate) || []), item]))
-  return Array.from(periods.values()).map(items => items.find(item => !item.dimensionType && !item.dimensionCode) ||
-    items.reduce((sum, item) => ({ ...sum, indicatorValue: Number(sum.indicatorValue || 0) + Number(item.indicatorValue || 0) }),
-      { ...items[0], indicatorValue: 0, dimensionType: undefined, dimensionCode: undefined }))
-    .sort((a, b) => a.periodEndDate.localeCompare(b.periodEndDate))
+  for (const item of source) {
+    if (!periods.has(item.periodEndDate)) periods.set(item.periodEndDate, [])
+    periods.get(item.periodEndDate)!.push(item)
+  }
+  const totals: DecisionIndicatorSnapshot[] = []
+  let versions: Awaited<ReturnType<typeof DecisionMetricApi.getVersions>> | undefined
+  for (const items of periods.values()) {
+    const total = items.find(item => !item.dimensionType && !item.dimensionCode)
+    if (total) {
+      totals.push(total)
+      continue
+    }
+    const first = items[0]
+    if (!items.every(i => i.dimensionType === 'DEPT' && i.dimensionCode && i.periodStartDate === first.periodStartDate &&
+      i.calculationBatchId === first.calculationBatchId && i.metricVersionId === first.metricVersionId)) continue
+    versions ??= await DecisionMetricApi.getVersions(metricId).catch(() => [])
+    const version = versions.find(v => v.id === first.metricVersionId)
+    if (!version) continue
+    let type: string
+    try { type = JSON.parse(version.calculationRule).type } catch { continue }
+    if (!['SUM', 'COUNT'].includes(type)) continue
+    totals.push({ ...first, dimensionType: undefined, dimensionCode: undefined,
+      indicatorValue: items.reduce((sum, i) => sum + Number(i.indicatorValue), 0) })
+  }
+  return totals.sort((a, b) => a.periodEndDate.localeCompare(b.periodEndDate))
 }
+
+function isStale(date: string, period: string, end: string) {
+  const cutoff = dayjs(end).isAfter(dayjs()) ? dayjs() : dayjs(end)
+  const last = dayjs(date)
+  if (period === 'WEEK') return cutoff.diff(last, 'day') >= 7
+  const months = period === 'MONTH' ? 1 : period === 'QUARTER' ? 3 : period === 'YEAR' ? 12 : 0
+  if (months) return !cutoff.isBefore(last.add(months, 'month').endOf('month'), 'day')
+  return cutoff.diff(last, 'day') >= 2
+}
+
 const metricFromSnapshots = (metricId: number, source: DecisionIndicatorSnapshot[]): DecisionDashboardMetric => {
-  const latest = aggregateByPeriod(source).at(-1)
-  return latest ? { metricId, value: Number(latest.indicatorValue), dataStatus: 'NORMAL', dataTime: latest.periodEndDate } : { metricId, dataStatus: 'MISSING' }
+  const latest = source.at(-1)
+  if (!latest) return { metricId, dataStatus: 'MISSING' }
+  const period = catalog.value.find(item => item.id === metricId)?.aggregationPeriod || 'DAY'
+  return { metricId, value: Number(latest.indicatorValue), dataTime: latest.periodEndDate,
+    dataStatus: isStale(latest.periodEndDate, period, dateRange.value[1]) ? 'STALE' : 'NORMAL' }
 }
 const chartOptions = (config: DecisionDashboardWidget, records: DecisionIndicatorSnapshot[]): EChartsOption => {
   const ranking = config.widgetType === 'RANKING', category = records.map(item => ranking ? labelFor(item.dimensionType, item.dimensionCode) : item.periodEndDate)
@@ -114,11 +161,15 @@ const loadDashboard = async () => {
       return cache.get(key)!
     }
     const metricIds = Array.from(new Set(widgets.value.map(item => item.metricId)))
-    metrics.value = await Promise.all(metricIds.map(async id => metricFromSnapshots(id, await loadTrend(id))))
+    const totals = new Map<number, DecisionIndicatorSnapshot[]>()
+    await Promise.all(metricIds.map(async id => {
+      totals.set(id, await aggregateByPeriod(id, await loadTrend(id)))
+    }))
+    metrics.value = metricIds.map(id => metricFromSnapshots(id, totals.get(id)!))
     charts.value = await Promise.all(widgets.value.filter(item => item.widgetType !== 'CARD').map(async config => {
       try {
         let records: DecisionIndicatorSnapshot[]
-        if (config.widgetType === 'TREND') records = aggregateByPeriod(await loadTrend(config.metricId))
+        if (config.widgetType === 'TREND') records = totals.get(config.metricId) || []
         else {
           const source = await loadTrend(config.metricId, config.dimensionType), period = source.map(item => item.periodEndDate).sort().at(-1)
           records = period ? (await DecisionDashboardApi.getRanking(config.metricId, period, config.dimensionType, config.displayLimit || 10)).map(normalize) : []
