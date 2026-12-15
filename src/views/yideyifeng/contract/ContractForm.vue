@@ -5,7 +5,9 @@
         <el-col :span="12"><el-form-item label="合同名称" prop="contractName"><el-input v-model="form.contractName" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="项目编号" prop="contractNo"><el-input v-model="form.contractNo" /></el-form-item></el-col><el-col :span="12"><el-form-item label="合同编号"><el-input v-model="form.actualContractNo" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="乙方公司名称"><el-input v-model="form.counterparty" /></el-form-item></el-col>
-        <el-col :span="12"><el-form-item label="项目类型"><el-select v-model="form.projectType" class="!w-100%"><el-option label="建设" :value="1"/><el-option label="服务" :value="2"/><el-option label="其他" :value="3"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="合同金额"><el-input-number v-model="form.amount" :min="0" :precision="2" class="!w-100%" /></el-form-item></el-col><el-col :span="24"><el-form-item label="项目备注"><el-input v-model="form.remark" type="textarea" :rows="2" maxlength="1000" show-word-limit /></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="项目类型"><el-select v-model="form.projectType" class="!w-100%"><el-option v-for="type in projectTypes()" :key="type.value" :label="type.label" :value="type.value"/></el-select></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="预算金额"><el-input-number v-model="form.budgetAmount" :min="0" :precision="2" class="!w-100%" /></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="合同金额"><el-input-number v-model="form.amount" :min="0" :precision="2" class="!w-100%" /></el-form-item></el-col><el-col :span="24"><el-form-item label="项目备注"><el-input v-model="form.remark" type="textarea" :rows="2" maxlength="1000" show-word-limit /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="开始时间" prop="startDate"><el-date-picker v-model="form.startDate" value-format="YYYY-MM-DD" class="!w-100%" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="结束时间" prop="endDate"><el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" class="!w-100%" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="合同状态"><el-select v-model="form.status" class="!w-100%"><el-option label="履行中" :value="0"/><el-option label="已到期" :value="1"/><el-option label="已终止" :value="2"/></el-select></el-form-item></el-col>
@@ -33,13 +35,14 @@
   <ContractOaWorkflowDialog ref="workflowDialogRef" @success="handleWorkflowLinked" />
 </template>
 <script setup lang="ts">
+import { ensureProjectTypes, projectTypes } from '../contract/projectTypes'
 import { ContractApi, type Contract } from '@/api/yideyifeng/contract'
 import ContractOaWorkflowDialog from './ContractOaWorkflowDialog.vue'
 import ContractOaWorkflowList from './ContractOaWorkflowList.vue'
 const { t } = useI18n(); const message = useMessage(); const visible = ref(false); const loading = ref(false); const formType = ref('create'); const dialogTitle = ref(''); const formRef = ref()
 const maintenanceNoticePersons=['王利华','陈新','汤慧','张朝辉','王孝明','袁杰','沈嘉伟']
 const maintenanceNoticeMobiles:Record<string,string>={'陈新':'13681980043','王利华':'15001868406','张朝辉':'18930073706','王孝明':'18918398126','沈嘉伟':'13918287416','袁杰':'19121577719','汤慧':'18715140149'}
-const initial = (): Contract => ({ contractName:'', contractNo:'', projectType:1, startDate:'', endDate:'', status:0, smsNotify:false, oaNotify:false, expireRemindDays:30, maintenanceRemindDays:7, maintenanceMaterialRequirement:'上传维护报告、巡检记录、验收单等附件' })
+const initial = (): Contract => ({ contractName:'', contractNo:'', projectType:projectTypes()[0]?.value, startDate:'', endDate:'', status:0, smsNotify:false, oaNotify:false, expireRemindDays:30, maintenanceRemindDays:7, maintenanceMaterialRequirement:'上传维护报告、巡检记录、验收单等附件' })
 const form = ref<Contract>(initial())
 watch(()=>form.value.maintenanceCycle,(cycle)=>{if(!cycle||form.value.nextMaintenanceDate)return;const date=new Date();if(cycle===1)date.setMonth(date.getMonth()+1);else if(cycle===2)date.setMonth(date.getMonth()+3);else if(cycle===3)date.setFullYear(date.getFullYear()+1);else if(cycle===5)date.setMonth(date.getMonth()+6);else if(cycle===4)date.setDate(date.getDate()+(form.value.customCycleDays||1));form.value.nextMaintenanceDate=date.toISOString().slice(0,10)})
 const notifyMobileText=computed(()=>form.value.maintenanceNoticePerson ? maintenanceNoticeMobiles[form.value.maintenanceNoticePerson] || '' : '')
@@ -61,7 +64,7 @@ const normalizeDate = (value: unknown): string => {
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
-const open = async(type:string,id?:number)=>{ visible.value=true; formType.value=type; dialogTitle.value=t('action.'+type); form.value=initial(); if(id){loading.value=true;try{const data=await ContractApi.get(id);form.value={...data,startDate:normalizeDate(data.startDate),endDate:normalizeDate(data.endDate),nextMaintenanceDate:normalizeDate(data.nextMaintenanceDate),maintenanceNoticePerson:Array.isArray(data.maintenanceNoticePerson)?data.maintenanceNoticePerson:(data.maintenanceNoticePerson||'').split(',').filter(Boolean),smsNotifyMobiles:Array.isArray(data.smsNotifyMobiles)?data.smsNotifyMobiles:(data.smsNotifyMobiles||'').split(',').filter(Boolean)}}finally{loading.value=false}} }
+const open = async(type:string,id?:number)=>{ await ensureProjectTypes(); visible.value=true; formType.value=type; dialogTitle.value=t('action.'+type); form.value=initial(); if(id){loading.value=true;try{const data=await ContractApi.get(id);form.value={...data,projectType:Number(data.projectType)||undefined,startDate:normalizeDate(data.startDate),endDate:normalizeDate(data.endDate),nextMaintenanceDate:normalizeDate(data.nextMaintenanceDate),maintenanceNoticePerson:Array.isArray(data.maintenanceNoticePerson)?data.maintenanceNoticePerson:(data.maintenanceNoticePerson||'').split(',').filter(Boolean),smsNotifyMobiles:Array.isArray(data.smsNotifyMobiles)?data.smsNotifyMobiles:(data.smsNotifyMobiles||'').split(',').filter(Boolean)}}finally{loading.value=false}} }
 defineExpose({open}); const emit=defineEmits(['success'])
 const handleWorkflowLinked = async()=>{workflowListRef.value?.load();message.success('OA流程关联成功')}
 const submit=async()=>{await formRef.value.validate(); if(form.value.startDate>form.value.endDate){message.error('开始时间不能晚于结束时间');return} loading.value=true;try{formType.value==='create'?await ContractApi.create(form.value):await ContractApi.update(form.value);message.success(t(`common.${formType.value}Success`));visible.value=false;emit('success')}finally{loading.value=false}}

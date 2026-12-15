@@ -2,7 +2,7 @@ import request from '@/config/axios'
 
 export interface Contract {
   id?: number; contractName: string; contractNo: string; actualContractNo?: string; projectType?: number; department?: string; counterparty?: string
-  amount?: number; startDate: string; endDate: string; status?: number; fileUrls?: string | string[]
+  budgetAmount?: number; amount?: number; startDate: string; endDate: string; status?: number; fileUrls?: string | string[]
   smsNotify?: boolean; oaNotify?: boolean; oaWorkflowNo?: string; oaWorkflowTitle?: string
   oaWorkflowStatus?: string; oaCurrentNode?: string; oaLastSyncTime?: string; oaWorkflowUrl?: string; maintenanceCycle?: number; customCycleDays?: number
   nextMaintenanceDate?: string; maintenanceRemindDays?: number; expireRemindDays?: number
