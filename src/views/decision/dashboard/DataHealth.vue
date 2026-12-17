@@ -24,6 +24,7 @@
         <el-table-column prop="updated" label="快照生成时间" min-width="178" />
       </template>
       <template v-else>
+        <el-table-column prop="checkNotice" label="最近对账提示" min-width="230" show-overflow-tooltip />
         <el-table-column prop="created" label="最近任务创建时间" width="178" />
         <el-table-column prop="finished" label="完成时间" width="178" />
         <el-table-column prop="rejected" label="失败行" width="80" />
@@ -46,6 +47,7 @@ const props = defineProps<{ isStale: (date: string, period: string, end: string)
 const visible = ref(false), loading = ref(false), failed = ref(false), onlyIssues = ref(false)
 const tab = ref('metrics')
 interface HealthRow {
+  checkNotice?: string
   name: string
   status?: string
   period?: string
@@ -67,6 +69,7 @@ function status(row: HealthRow) {
     return props.isStale(row.periodEnd, row.period || 'DAY', dayjs().format('YYYY-MM-DD')) ? '待更新' : '正常'
   }
   if (row.status === 'FAILED') return '失败'
+  if (row.checkNotice) return '成功，待核'
   if (row.rejected) return '部分失败'
   if (row.scheduled && (!row.nextRun || dayjs(row.nextRun).isBefore(dayjs().subtract(5, 'minute')))) return '调度异常'
   return row.status ? labels[row.status] || row.status : '未执行'

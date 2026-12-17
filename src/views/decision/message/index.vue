@@ -68,7 +68,11 @@ const markRead = async (row: DecisionMessage) => {
   message.success(L.marked)
   await load()
 }
-const sourceText = (value: string) => value === 'ALERT' ? L.alert : value === 'QUALITY_EVENT' ? L.quality : value
+const sourceLabels: Record<string, string> = {
+  DAILY_BRIEF: '运营日报', ALERT: L.alert, QUALITY_EVENT: L.quality,
+  SYNC_CHECK: 'HIS 对账待核', SYNC_EXECUTION: '同步失败', SYNC_PARTIAL: '同步部分成功'
+}
+const sourceText = (value: string) => value?.startsWith('ALERT_DUE_') ? '办理逾期' : sourceLabels[value] || value
 const severityType = (value?: string) => value === 'CRITICAL' || value === 'HIGH' ? 'danger' : value === 'MEDIUM' ? 'warning' : 'info'
 
 load()

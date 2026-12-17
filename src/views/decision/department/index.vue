@@ -6,7 +6,10 @@
       <el-form-item label="指标"><el-select v-model="query.metricId" filterable class="w-240px"><el-option v-for="item in metrics" :key="item.id" :label="`${item.metricName}（${item.metricCode}）`" :value="item.id" /></el-select></el-form-item>
       <el-form-item label="科室"><el-select v-model="query.deptCode" filterable class="w-220px"><el-option v-for="item in departments" :key="item.sourceCode" :label="item.displayName" :value="item.sourceCode" /></el-select></el-form-item>
       <el-form-item label="时间区间"><el-date-picker v-model="query.range" type="daterange" value-format="YYYY-MM-DD" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" :clearable="false" /></el-form-item>
-      <el-form-item><el-button type="primary" :loading="loading" @click="search">查询分析</el-button></el-form-item>
+      <el-form-item>
+        <el-button type="primary" :loading="loading" @click="search">查询分析</el-button>
+        <el-button v-hasPermi="['decision:department-analysis:query']" :disabled="loading" @click="openProfile">科室画像</el-button>
+      </el-form-item>
     </el-form>
   </ContentWrap>
 
@@ -78,6 +81,8 @@
     </el-tabs>
   </ContentWrap>
 
+  <DepartmentProfile v-if="profileVisible" :dept-code="query.deptCode" :dept-name="deptName"
+    :range="query.range" :metrics="metrics" @close="profileVisible=false" @select="analyzeMetric" />
   <el-dialog v-model="configVisible" title="指标原始明细查询配置" width="860px" destroy-on-close>
     <el-alert title="仅允许 SELECT/WITH 查询；必须使用 :startDate、:endDate、:deptCode 参数。" type="info" :closable="false" class="mb-16"/>
     <el-alert v-if="configTestResult" :title="configTestResult" type="success" :closable="false" class="mb-16"/>
@@ -97,6 +102,7 @@ import { computed, onMounted, onActivated, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'
 import { contribution } from './contribution'
+import DepartmentProfile from './DepartmentProfile.vue'
 import download from '@/utils/download'
 import type { EChartsOption } from 'echarts'
 import { useMessage } from '@/hooks/web/useMessage'
@@ -147,7 +153,19 @@ const priorRows = ref<DecisionIndicatorSnapshot[]>([])
 const impact = computed(() => contribution(ranking.value, priorRows.value, hospitalTrend.value, selectedRule.value?.type))
 const signed = (value?: number | null) => value == null ? '-' : (value > 0 ? '+' : '') + value
 const compared = ref<string[]>([])
-watch(() => [query.metricId, ...query.range], () => {
+const profileVisible = ref(false)
+function openProfile() {
+  if (!query.deptCode) return message.warning('请先选择科室')
+  if (dayjs(query.range[1]).diff(query.range[0], 'day') >= 366) return message.warning('画像统计区间最长为366天')
+  profileVisible.value = true
+}
+function analyzeMetric(id: number) {
+  profileVisible.value = false
+  query.metricId = id
+  activeTab.value = 'snapshot'
+  search()
+}
+watch(() => [query.metricId, query.deptCode, ...query.range], () => {
   compared.value = []
   ranking.value = []
   priorRows.value = []

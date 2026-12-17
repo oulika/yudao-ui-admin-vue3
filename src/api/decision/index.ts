@@ -123,12 +123,12 @@ export const DecisionDashboardApi = {
   getCalculationBatches: async (metricId?: number): Promise<DecisionCalculationBatch[]> => await request.get({ url: '/decision/indicator/batch/list', params: { metricId } }),
   getTrend: async (metricId: number, params?: { dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/trend', params: { metricId, ...params } }),
   getRanking: async (metricId: number, periodEndDate: string, dimensionType?: string, limit?: number): Promise<DecisionIndicatorSnapshot[]> => await request.get({ url: '/decision/indicator/ranking', params: { metricId, periodEndDate, dimensionType, limit } }),
-  exportSnapshots: async (params: { metricId: number; dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }) => await request.download({ url: '/decision/dashboard/export-excel', params })
+  exportSnapshots: async (params: { metricId: number; hospitalOnly?: boolean; dimensionType?: string; dimensionCode?: string; startDate?: string; endDate?: string }) => await request.download({ url: '/decision/dashboard/export-excel', params })
 }
-export interface DecisionAlert { id: number; ruleId?: number; metricId: number; dimensionType?: string; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; ownerUserId?: number; ownerName?: string; createTime?: string; confirmedTime?: string; handlingResult?: string; handledTime?: string; verifierName?: string; verificationResult?: string; verifiedTime?: string; closedTime?: string; remark?: string }
+export interface DecisionAlert { dueDate?: string; id: number; targetId?: number; ruleId?: number; metricId: number; dimensionType?: string; dimensionCode?: string; severity: string; status: string; actualValue: number; thresholdValue: number; title: string; content?: string; ownerUserId?: number; ownerName?: string; createTime?: string; confirmedTime?: string; handlingResult?: string; handledTime?: string; verifierName?: string; verificationResult?: string; verifiedTime?: string; closedTime?: string; remark?: string }
 export interface DecisionAlertAction { id: number; alertId: number; actionType: string; fromStatus?: string; toStatus: string; operatorName?: string; ownerUserId?: number; ownerName?: string; actionRemark?: string; createTime?: string }
 export interface DecisionAlertRule { id?: number; ruleCode: string; ruleName: string; metricId: number; operatorType: string; thresholdValue: number; severity: string; dimensionType?: string; status: number }
-export interface DecisionAlertActionRequest { id: number; action: 'CONFIRM'|'ASSIGN'|'RESOLVE'|'VERIFY'; ownerUserId?: number; ownerName?: string; remark?: string; verificationResult?: 'PASS'|'REJECT' }
+export interface DecisionAlertActionRequest { dueDate?: string; id: number; action: 'CONFIRM'|'ASSIGN'|'RESOLVE'|'VERIFY'; ownerUserId?: number; ownerName?: string; remark?: string; verificationResult?: 'PASS'|'REJECT' }
 export const DecisionAlertApi = {
   getList: async (status?: string): Promise<DecisionAlert[]> => await request.get({ url: '/decision/alert/list', params: { status } }),
   get: async (id: number): Promise<DecisionAlert> => await request.get({ url: '/decision/alert/get', params: { id } }),
@@ -157,7 +157,24 @@ export const DecisionDimensionApi = {
 }
 export interface DecisionSqlTemplate { id?: number; templateCode: string; templateName: string; sourceId?: number; sourceType: string; sqlContent: string; parameterSchema?: string; mappingId?: number; scheduleEnabled?: number; scheduleCron?: string; nextRunTime?: string; maxRetryCount?: number; incrementalField?: string; incrementalValue?: string; status: number; versionNo?: string }
 export interface DecisionSyncExecution { id: number; templateId: number; triggerType: string; status: string; parameterJson?: string; importBatchId?: number; retryCount?: number; readCount?: number; successCount?: number; failureCount?: number; startedTime?: string; finishedTime?: string; errorMessage?: string }
+export interface RegistrationCheck {
+  date: string
+  deptCode: string
+  deptName: string
+  hisCount: number | null
+  platformCount: number
+  difference: number
+  factRows: number
+  invalid: boolean
+  status: string
+}
+
 export const DecisionSyncApi = {
+  backfill: (templateId: number, firstMonth: string, lastMonth: string): Promise<number> =>
+    request.post({ url: '/decision/sync/backfill', params: { templateId, firstMonth, lastMonth } }),
+  compareRegistration: (startDate: string, endDate: string): Promise<RegistrationCheck[]> =>
+    request.get({ url: '/decision/sync/registration-reconciliation', params: { startDate, endDate }, timeout: 45000 }),
+  latest: (): Promise<DecisionSyncExecution[]> => request.get({ url: '/decision/sync/execution/latest' }),
   getTemplates: async (): Promise<DecisionSqlTemplate[]> => await request.get({ url: '/decision/sql-template/list' }),
   createTemplate: async (data: DecisionSqlTemplate): Promise<number> => await request.post({ url: '/decision/sql-template/create', data }),
   updateTemplate: async (data: DecisionSqlTemplate): Promise<void> => { await request.put({ url: '/decision/sql-template/update', data }) },
@@ -266,8 +283,23 @@ export const DecisionMessageApi = {
   refresh: async (): Promise<number> => await request.put({ url: '/decision/message/refresh' }),
   markRead: async (id: number): Promise<void> => { await request.put({ url: '/decision/message/read', params: { id } }) }
 }
-export interface DecisionOperationReport { id: number; reportType: string; reportPeriod: string; periodStartDate: string; periodEndDate: string; metricCount: number; snapshotCount: number; openAlertCount: number; status: string; generatedTime?: string }
+export interface DecisionOperationReport { oaStatus?: string; oaTime?: string; oaNote?: string; remark?: string; id: number; reportType: string; reportPeriod: string; periodStartDate: string; periodEndDate: string; metricCount: number; snapshotCount: number; openAlertCount: number; status: string; generatedTime?: string }
+export interface DailyBriefRow {
+  name: string
+  unit?: string
+  value?: number
+  prior?: number
+  change: string
+  lastWeek?: number
+  weekChange: string
+  analysis: string
+}
 export const DecisionOperationReportApi = {
+  pushDaily: (id: number) => request.post<string>({ url: '/decision/operation/report/daily/push', params: { id }, timeout: 40000 }),
+  verifyDaily: (id: number, received: boolean) => request.post<boolean>({ url: '/decision/operation/report/daily/verify', params: { id, received } }),
+  generateDaily: (date: string) => request.post<number>({ url: '/decision/operation/report/daily', params: { date } }),
+  brief: (id: number) => request.get<DailyBriefRow[]>({ url: '/decision/operation/report/daily', params: { id } }),
+  exportBrief: (id: number) => request.download({ url: '/decision/operation/report/daily/export', params: { id } }),
   getList: async (reportType?: string): Promise<DecisionOperationReport[]> => await request.get({ url: '/decision/operation/report/list', params: { reportType } }),
   generate: async (reportType: string, referenceDate?: string): Promise<number> => await request.post({ url: '/decision/operation/report/generate', params: { reportType, referenceDate } }),
   exportExcel: async (reportType?: string) => await request.download({ url: '/decision/operation/report/export-excel', params: { reportType } })
@@ -302,6 +334,8 @@ export interface DecisionDepartmentDetailPage {
   elapsedMillis: number
 }
 export const DecisionDepartmentAnalysisApi = {
+  profile: (deptCode: string, startDate: string, endDate: string): Promise<DecisionIndicatorSnapshot[]> =>
+    request.get({ url: '/decision/department-analysis/profile', params: { deptCode, startDate, endDate } }),
   getDetailConfig: async (metricId: number): Promise<DecisionMetricDetailQuery | null> =>
     await request.get({ url: '/decision/department-analysis/detail-config/get', params: { metricId } }),
   saveDetailConfig: async (data: DecisionMetricDetailQuery): Promise<number> =>

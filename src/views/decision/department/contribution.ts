@@ -1,6 +1,6 @@
 import type { DecisionIndicatorSnapshot as Snapshot } from '@/api/decision'
 
-function reconciles(rows: Snapshot[], total: Snapshot) {
+export function reconciles(rows: Snapshot[], total: Snapshot) {
   const codes = new Set(rows.map(row => row.dimensionCode))
   return total.calculationBatchId != null && codes.size === rows.length &&
     rows.every(row => row.dimensionCode && row.calculationBatchId === total.calculationBatchId &&

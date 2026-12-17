@@ -1,4 +1,51 @@
 <template>
+  <ContentWrap title="数据核对与同步监控">
+    <div class="toolbar">
+      <el-radio-group v-model="monitorTab">
+        <el-radio-button label="issues">同步异常 {{ syncAlerts.length }}</el-radio-button>
+        <el-radio-button label="all">全部模板 {{ templates.length }}</el-radio-button>
+        <el-radio-button label="batch">待核查批次 {{ batchAlerts.length }}</el-radio-button>
+      </el-radio-group>
+      <div>
+        <span v-if="!monitorError && checkedAt">最近核对：{{ formatDate(checkedAt) }}</span>
+        <el-button v-hasPermi="['decision:import:reconcile']" type="primary" @click="checkVisible = true">HIS 挂号对账</el-button>
+        <el-button :loading="monitorLoading" @click="refreshMonitor">刷新核对</el-button>
+      </div>
+    </div>
+    <el-alert v-if="monitorError" type="error" :closable="false" title="核对数据加载失败，请刷新重试" />
+    <el-table v-else-if="monitorTab === 'batch'" v-loading="monitorLoading" :data="batchAlerts" border
+      max-height="320" empty-text="暂无待核查批次">
+      <el-table-column prop="batchNo" label="批次号" min-width="185" />
+      <el-table-column prop="fileName" label="文件或模板" min-width="155" />
+      <el-table-column label="总数 / 成功 / 失败" width="165">
+        <template #default="{row}">{{ row.totalCount }} / {{ row.successCount }} / {{ row.failureCount }}</template>
+      </el-table-column>
+      <el-table-column label="核对结果" min-width="165">
+        <template #default="{row}">{{ batchProblem(row) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="110">
+        <template #default="{row}"><el-button link type="primary" @click="showIssues(row)">问题明细</el-button></template>
+      </el-table-column>
+    </el-table>
+    <el-table v-else v-loading="monitorLoading" :data="monitorTab === 'issues' ? syncAlerts : monitorRows"
+      border max-height="320" :empty-text="templates.length ? '最近执行及调度未发现异常' : '暂无同步模板'">
+      <el-table-column prop="template.templateName" label="同步模板" min-width="150" />
+      <el-table-column label="最近状态" width="110">
+        <template #default="{row}">{{ runLabels[row.run?.status] || row.run?.status || '未执行' }}</template>
+      </el-table-column>
+      <el-table-column prop="lastTime" label="最近执行时间" width="175" :formatter="dateFormatter" />
+      <el-table-column label="读取 / 成功 / 失败" width="165">
+        <template #default="{row}">{{ row.run?.readCount ?? '-' }} / {{ row.run?.successCount ?? '-' }} / {{ row.run?.failureCount ?? '-' }}</template>
+      </el-table-column>
+      <el-table-column label="核对结果" min-width="175">
+        <template #default="{row}">{{ row.problem || (row.run?.status === 'SUCCESS' ? '计数一致' : '待核对') }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="110">
+        <template #default="{row}"><el-button link type="primary" @click="showExecutions(row.template)">执行历史</el-button></template>
+      </el-table-column>
+    </el-table>
+  </ContentWrap>
+  <RegistrationCheckDialog v-if="checkVisible" @close="checkVisible = false" />
   <ExcelMetricMapping />
   <ContentWrap title="字段映射">
     <template #header><div class="toolbar"><el-button type="primary" @click="openMapping()">新增映射</el-button></div></template>
@@ -39,8 +86,10 @@
       <el-table-column label="调度" min-width="180"><template #default="{ row }">{{ row.scheduleEnabled === 1 ? row.scheduleCron : '手工' }}</template></el-table-column>
       <el-table-column prop="nextRunTime" label="下次执行" min-width="165" :formatter="dateFormatter" />
       <el-table-column prop="incrementalValue" label="当前游标" min-width="140" show-overflow-tooltip />
-      <el-table-column label="操作" width="260" fixed="right"><template #default="{ row }">
+      <el-table-column label="操作" width="330" fixed="right"><template #default="{ row }">
         <el-button link type="primary" @click="openTemplate(row)">编辑</el-button>
+        <el-button v-if="supportsBackfill(row)" v-hasPermi="['decision:import:reconcile']" link type="primary"
+          :disabled="row.status !== 1" @click="openBackfill(row)">历史补采</el-button>
         <el-button link type="success" :loading="triggeringId === row.id" @click="trigger(row)">立即同步</el-button>
         <el-button link @click="showExecutions(row)">执行历史</el-button>
       </template></el-table-column>
@@ -71,15 +120,34 @@
     <template #footer><el-button @click="templateVisible=false">取消</el-button><el-button type="primary" :loading="templateSaving" @click="saveTemplate">保存</el-button></template>
   </el-dialog>
 
+  <el-dialog v-model="backfillVisible" title="HIS 历史补采" width="min(520px, 95%)" append-to-body>
+    <p>{{ backfillTemplate?.templateName }}</p>
+    <el-date-picker v-model="months" type="monthrange" value-format="YYYY-MM" :disabled-date="disabledMonth"
+      start-placeholder="开始月份" end-placeholder="结束月份" :disabled="queuing" />
+    <p>按自然月排队，每次最多 12 个月。已排队或执行中的月份自动跳过。</p>
+    <el-alert type="warning" :closable="false" title="补采会更新相同业务键的数据，请先确认 HIS 当前表仍包含所选月份的完整记录。" />
+    <template #footer>
+      <el-button :disabled="queuing" @click="backfillVisible = false">取消</el-button>
+      <el-button type="primary" :loading="queuing" :disabled="!months?.length" @click="queueBackfill">加入队列</el-button>
+    </template>
+  </el-dialog>
   <el-dialog v-model="executionVisible" title="同步执行历史" width="1100px">
     <el-table :data="executions" border>
-      <el-table-column prop="status" label="状态" width="130"><template #default="{ row }"><el-tag :type="statusTag(row.status)">{{ row.status }}</el-tag></template></el-table-column>
-      <el-table-column prop="triggerType" label="触发方式" width="100" />
+      <el-table-column prop="status" label="状态" width="130">
+        <template #default="{ row }">
+          <el-tag v-if="row.status === 'SUCCESS' && row.errorMessage?.startsWith('HIS 对账待核')" type="warning">成功，待核</el-tag>
+          <el-tag v-else-if="row.status === 'FAILED' && row.errorMessage?.startsWith('HIS 对账失败')" type="danger">对账失败</el-tag>
+          <el-tag v-else :type="statusTag(row.status)">{{ executionLabels[row.status] || row.status }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="触发方式" width="155">
+        <template #default="{row}">{{ executionType(row) }}</template>
+      </el-table-column>
       <el-table-column prop="readCount" label="读取" width="75" /><el-table-column prop="successCount" label="成功" width="75" /><el-table-column prop="failureCount" label="失败" width="75" />
       <el-table-column prop="retryCount" label="重试" width="70" />
       <el-table-column prop="startedTime" label="开始时间" min-width="165" :formatter="dateFormatter" /><el-table-column prop="finishedTime" label="结束时间" min-width="165" :formatter="dateFormatter" />
       <el-table-column prop="errorMessage" label="执行结果" min-width="220" show-overflow-tooltip />
-      <el-table-column label="操作" width="150"><template #default="{ row }"><el-button v-if="row.status === 'FAILED' || row.status === 'PARTIAL_SUCCESS'" link type="primary" @click="retry(row)">重新执行</el-button><el-button v-if="row.importBatchId && row.failureCount" link @click="showExecutionIssues(row)">错误明细</el-button></template></el-table-column>
+      <el-table-column label="操作" width="150"><template #default="{ row }"><el-button v-if="row.triggerType !== 'BACKFILL' && (row.status === 'FAILED' || row.status === 'PARTIAL_SUCCESS')" link type="primary" @click="retry(row)">重新执行</el-button><el-button v-if="row.importBatchId && row.failureCount" link @click="showExecutionIssues(row)">错误明细</el-button></template></el-table-column>
     </el-table>
   </el-dialog>
 
@@ -98,14 +166,50 @@
 
 <script lang="ts" setup>
 import ExcelMetricMapping from './ExcelMetricMapping.vue'
+import dayjs from 'dayjs'
+import RegistrationCheckDialog from './RegistrationCheckDialog.vue'
+const checkVisible = ref(false)
+import { batchProblem, syncProblems } from './reconciliation'
 import { computed, reactive, ref } from 'vue'
 import type { FormInstance, FormRules, UploadFile } from 'element-plus'
-import { dateFormatter } from '@/utils/formatTime'
+import { dateFormatter, formatDate } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { DecisionDataSourceApi, DecisionImportApi, DecisionMappingApi, DecisionSyncApi, type DecisionDataMapping, type DecisionDataQualityIssue, type DecisionDataSource, type DecisionExcelImportPreview, type DecisionImportBatch, type DecisionSqlTemplate, type DecisionSyncExecution } from '@/api/decision'
 
 defineOptions({ name: 'DecisionImportGovernance' })
 const message = useMessage()
+const backfillVisible = ref(false)
+const backfillTemplate = ref<DecisionSqlTemplate>()
+const months = ref<string[]>([])
+const queuing = ref(false)
+const disabledMonth = (d: Date) => d.getFullYear() < 2000 || !dayjs(d).isBefore(dayjs(), 'month')
+const supportsBackfill = (row: DecisionSqlTemplate) => row.sourceType === 'SQLSERVER' && !row.incrementalField &&
+  /^HIS_(GH_(TOTAL|RETURN|VALID|FEE|TREAT)|ZY_(IN|OUT)|LOS|IPF|MYJ|ZYJ)_SYNC$/.test(row.templateCode)
+function openBackfill(row: DecisionSqlTemplate) {
+  backfillTemplate.value = row
+  months.value = []
+  backfillVisible.value = true
+}
+function executionType(row: DecisionSyncExecution) {
+  if (row.triggerType !== 'BACKFILL') return row.triggerType
+  try { return '历史补采 ' + JSON.parse(row.parameterJson || '{}').month }
+  catch { return '历史补采' }
+}
+async function queueBackfill() {
+  const row = backfillTemplate.value
+  if (!row?.id || months.value?.length !== 2 || queuing.value) return
+  const [first, last] = months.value
+  if (dayjs(last).diff(dayjs(first), 'month') >= 12) return message.warning('一次最多补采12个月')
+  queuing.value = true
+  try {
+    const count = await DecisionSyncApi.backfill(row.id, first, last)
+    message.success(count ? '已新增 ' + count + ' 个月份任务' : '所选月份均已在队列中')
+    backfillVisible.value = false
+    await showExecutions(row)
+  } finally {
+    queuing.value = false
+  }
+}
 const mappings=ref<DecisionDataMapping[]>([]), batches=ref<DecisionImportBatch[]>([]), sources=ref<DecisionDataSource[]>([]), templates=ref<DecisionSqlTemplate[]>([]), executions=ref<DecisionSyncExecution[]>([]), issues=ref<DecisionDataQualityIssue[]>([])
 const mappingLoading=ref(false), batchLoading=ref(false), syncLoading=ref(false), saving=ref(false), templateSaving=ref(false), previewing=ref(false), importing=ref(false)
 const mappingVisible=ref(false), templateVisible=ref(false), executionVisible=ref(false), issueVisible=ref(false), importVisible=ref(false)
@@ -133,6 +237,9 @@ const saveTemplate=async()=>{if(!await templateFormRef.value?.validate())return;
 const trigger=async(row:DecisionSqlTemplate)=>{if(!row.id)return;triggeringId.value=row.id;try{await DecisionSyncApi.trigger(row.id);message.success('同步任务已创建');await showExecutions(row)}finally{triggeringId.value=undefined}}
 const showExecutions=async(row:DecisionSqlTemplate)=>{if(!row.id)return;executions.value=await DecisionSyncApi.getExecutions(row.id);executionVisible.value=true}
 const retry=async(row:DecisionSyncExecution)=>{await DecisionSyncApi.retry(row.id);message.success('已创建重试任务');executions.value=await DecisionSyncApi.getExecutions(row.templateId)}
+const executionLabels: Record<string, string> = {
+  PENDING: '待执行', RUNNING: '执行中', FAILED: '执行失败', PARTIAL_SUCCESS: '部分成功', SUCCESS: '成功'
+}
 const statusTag=(status:string)=>status==='FAILED'?'danger':status==='PENDING'||status==='RUNNING'?'warning':status==='PARTIAL_SUCCESS'?'warning':'success'
 const showIssues=async(row:DecisionImportBatch)=>{if(!row.id)return;currentBatchId.value=row.id;issues.value=await DecisionImportApi.getIssues(row.id);issueVisible.value=true}
 const showExecutionIssues=async(row:DecisionSyncExecution)=>{if(!row.importBatchId)return;currentBatchId.value=row.importBatchId;issues.value=await DecisionImportApi.getIssues(row.importBatchId);issueVisible.value=true}
@@ -147,7 +254,43 @@ const fileChanged=(file:UploadFile)=>{selectedFile.value=file.raw;preview.value=
 const formData=()=>{const data=new FormData();data.append('file',selectedFile.value as Blob);return data}
 const previewFile=async()=>{if(!selectedFile.value)return;previewing.value=true;try{preview.value=await DecisionImportApi.previewExcel(formData())}finally{previewing.value=false}}
 const confirmImport=async()=>{if(!selectedFile.value)return;importing.value=true;try{await DecisionImportApi.confirmExcel(formData());message.success('导入完成');importVisible.value=false;await loadBatches()}finally{importing.value=false}}
-Promise.all([loadMappings(),loadBatches(),loadSync(),loadSources()])
+const monitorTab = ref('issues')
+const monitorError = ref(false)
+const monitorLoading = ref(false)
+const checkedAt = ref(0)
+const latest = ref<DecisionSyncExecution[]>([])
+const runLabels: Record<string, string> = {
+  SUCCESS: '成功', PARTIAL_SUCCESS: '部分成功', FAILED: '失败', RUNNING: '执行中', PENDING: '排队中'
+}
+const batchAlerts = computed(() => batches.value.filter(batchProblem))
+const monitorRows = computed(() => {
+  const runs = new Map(latest.value.map(run => [run.templateId, run]))
+  const byId = new Map(batches.value.map(batch => [batch.id, batch]))
+  return templates.value.map(template => {
+    const run = template.id ? runs.get(template.id) : undefined
+    const batch = run?.importBatchId ? byId.get(run.importBatchId) : undefined
+    return {
+      template, run, lastTime: run?.startedTime || run?.finishedTime,
+      problem: syncProblems(template, run, batch, checkedAt.value).join('；')
+    }
+  })
+})
+const syncAlerts = computed(() => monitorRows.value.filter(row => row.problem))
+const refreshMonitor = async () => {
+  if (monitorLoading.value) return
+  monitorLoading.value = true
+  try {
+    const [runs] = await Promise.all([DecisionSyncApi.latest(), loadBatches(), loadSync()])
+    latest.value = runs
+    checkedAt.value = Date.now()
+    monitorError.value = false
+  } catch {
+    monitorError.value = true
+  } finally {
+    monitorLoading.value = false
+  }
+}
+Promise.all([loadMappings(),refreshMonitor(),loadSources()])
 </script>
 
 <style scoped lang="scss">

@@ -3,7 +3,7 @@
     <template #header>
       <div class="toolbar">
         <span>财务月度台账</span>
-        <el-button type="primary" @click="openDialog()">新增台账</el-button>
+        <el-button v-hasPermi="['decision:finance:write']" type="primary" @click="openDialog()">新增台账</el-button>
       </div>
     </template>
     <el-form :inline="true" class="filter-form">
@@ -26,7 +26,7 @@
       <el-table-column label="金额（元）" align="right" width="150"><template #default="{ row }">{{ formatAmount(row.amount) }}</template></el-table-column>
       <el-table-column prop="sourceBatchNo" label="来源批次" width="140" show-overflow-tooltip />
       <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
-      <el-table-column label="操作" width="90" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openDialog(row)">编辑</el-button></template></el-table-column>
+      <el-table-column label="操作" width="90" fixed="right"><template #default="{ row }"><el-button v-hasPermi="['decision:finance:write']" link type="primary" @click="openDialog(row)">编辑</el-button></template></el-table-column>
     </el-table>
   </ContentWrap>
   <ContentWrap title="资产负债表">
@@ -82,7 +82,7 @@
       <el-form-item label="来源批次"><el-input v-model="form.sourceBatchNo" placeholder="财务导入批次或凭证批次" /></el-form-item>
       <el-form-item label="备注"><el-input v-model="form.remark" type="textarea" :rows="3" /></el-form-item>
     </el-form>
-    <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
+    <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button v-hasPermi="['decision:finance:write']" type="primary" :loading="saving" @click="save">保存</el-button></template>
   </el-dialog>
 </template>
 

@@ -8,22 +8,32 @@
             <el-radio-button label="CONFIRMED">已确认</el-radio-button><el-radio-button label="PROCESSING">处理中</el-radio-button>
             <el-radio-button label="RESOLVED">待复核</el-radio-button><el-radio-button label="CLOSED">已关闭</el-radio-button>
           </el-radio-group>
+          <el-select v-model="followUp" style="width:155px">
+            <el-option label="全部督办事项" value="all" />
+            <el-option label="待分派" value="unassigned" />
+            <el-option label="今日到期" value="today" />
+            <el-option label="已逾期" value="overdue" />
+          </el-select>
+          <el-checkbox v-model="targetOnly">只看目标预警</el-checkbox>
           <el-button :loading="loading" @click="getList">刷新</el-button>
         </div>
-        <el-table v-loading="loading" :data="list" border>
+        <el-table v-loading="loading" :data="visibleAlerts" border>
           <el-table-column prop="title" label="告警事项" min-width="180" show-overflow-tooltip />
           <el-table-column label="指标" min-width="180"><template #default="{ row }">{{ metricLabel(row.metricId) }}</template></el-table-column>
           <el-table-column prop="dimensionCode" label="维度" width="120"><template #default="{ row }">{{ row.dimensionCode || '全院' }}</template></el-table-column>
           <el-table-column prop="actualValue" label="实际值" width="100" />
           <el-table-column prop="thresholdValue" label="阈值" width="100" />
+          <el-table-column prop="dueDate" label="办理期限" width="120" />
           <el-table-column label="负责人" width="120"><template #default="{ row }">{{ row.ownerName || '未分配' }}</template></el-table-column>
           <el-table-column prop="severity" label="等级" width="90"><template #default="{ row }"><el-tag :type="severityType(row.severity)">{{ severityText(row.severity) }}</el-tag></template></el-table-column>
           <el-table-column prop="status" label="状态" width="100"><template #default="{ row }"><el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag></template></el-table-column>
           <el-table-column prop="createTime" label="发现时间" width="170" :formatter="dateFormatter" />
           <el-table-column label="跟进提醒" width="128">
             <template #default="{ row }">
-              <el-tag v-if="row.content?.startsWith('指标已恢复')" type="success">指标已恢复</el-tag>
-              <el-tag v-else-if="row.status !== 'CLOSED' && row.createTime && dayjs().diff(dayjs(row.createTime), 'hour') >= 24" type="warning">超24小时未关闭</el-tag>
+              <el-tag v-if="row.content?.startsWith('目标已停用')" type="info">目标已停用</el-tag>
+              <el-tag v-else-if="row.content?.startsWith('指标已恢复')" type="success">指标已恢复</el-tag>
+              <el-tag v-else-if="deadlineState(row) === 'overdue'" type="danger">{{ row.dueDate ? '办理逾期' : '超24小时未关闭' }}</el-tag>
+              <el-tag v-else-if="deadlineState(row) === 'today'" type="warning">今日到期</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="操作" width="250" fixed="right">
@@ -58,6 +68,10 @@
   <el-dialog v-model="actionVisible" :title="actionTitle" width="560px" destroy-on-close>
     <el-form label-width="90px">
       <el-form-item v-if="actionForm.action === 'ASSIGN'" label="负责人" required><el-select v-model="actionForm.ownerUserId" filterable class="!w-100%" placeholder="请选择负责人"><el-option v-for="user in users" :key="user.id" :label="`${user.nickname}（${user.username}）`" :value="user.id" /></el-select></el-form-item>
+      <el-form-item v-if="actionForm.action === 'ASSIGN'" label="办理期限">
+        <el-date-picker v-model="actionForm.dueDate" type="date" value-format="YYYY-MM-DD"
+          :clearable="false" :disabled-date="disablePast" placeholder="默认自告警产生起24小时" />
+      </el-form-item>
       <el-form-item v-if="actionForm.action === 'VERIFY'" label="复核结果" required><el-radio-group v-model="actionForm.verificationResult"><el-radio label="PASS">通过并关闭</el-radio><el-radio label="REJECT">退回继续处理</el-radio></el-radio-group></el-form-item>
       <el-form-item :label="actionForm.action === 'RESOLVE' ? '处理结果' : '备注'" :required="actionForm.action === 'RESOLVE'"><el-input v-model="actionForm.remark" type="textarea" :rows="4" placeholder="请填写处理说明或复核意见" /></el-form-item>
     </el-form>
@@ -97,7 +111,26 @@ import { getSimpleUserList, type UserVO } from '@/api/system/user'
 import { DecisionAlertApi, DecisionMetricApi, type DecisionAlert, type DecisionAlertAction, type DecisionAlertActionRequest, type DecisionAlertRule, type DecisionMetric } from '@/api/decision'
 defineOptions({ name: 'DecisionAlertCenter' })
 const message = useMessage(); const activeTab = ref('alert'); const loading = ref(false); const ruleLoading = ref(false); const saving = ref(false)
+const targetOnly = ref(false)
+const followUp = ref('all')
+const disablePast = (date: Date) => dayjs(date).isBefore(dayjs(), 'day')
+const checkedTime = ref(dayjs())
+function deadlineState(row: DecisionAlert) {
+  if (row.status === 'CLOSED' || row.content?.startsWith('目标已停用') || row.content?.startsWith('指标已恢复')) return ''
+  if (row.dueDate) {
+    if (row.status !== 'PROCESSING') return ''
+    const today = checkedTime.value.format('YYYY-MM-DD')
+    return row.dueDate < today ? 'overdue' : row.dueDate === today ? 'today' : ''
+  }
+  return row.createTime && checkedTime.value.diff(dayjs(row.createTime), 'hour') >= 24 ? 'overdue' : ''
+}
 const status = ref(''); const ruleMetricId = ref<number>(); const list = ref<DecisionAlert[]>([]); const rules = ref<DecisionAlertRule[]>([]); const metrics = ref<DecisionMetric[]>([]); const users = ref<UserVO[]>([])
+const visibleAlerts = computed(() => list.value.filter(row => {
+  if (targetOnly.value && !row.targetId) return false
+  if (followUp.value === 'all') return true
+  if (followUp.value === 'unassigned') return !row.ownerUserId && ['OPEN','CONFIRMED','PROCESSING'].includes(row.status)
+  return deadlineState(row) === followUp.value
+}))
 const actionVisible = ref(false); const detailVisible = ref(false); const ruleDialogVisible = ref(false); const currentAlert = ref<DecisionAlert>(); const actions = ref<DecisionAlertAction[]>([]); const ruleFormRef = ref<FormInstance>()
 const operators = ['>', '>=', '<', '<=']; const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 const emptyRule = (): DecisionAlertRule => ({ ruleCode: '', ruleName: '', metricId: undefined as unknown as number, operatorType: '>', thresholdValue: 0, severity: 'MEDIUM', dimensionType: '', status: 1 })
@@ -105,10 +138,10 @@ const ruleForm = reactive<DecisionAlertRule>(emptyRule()); const actionForm = re
 const ruleRules: FormRules = { ruleCode: [{ required: true, message: '请输入规则编码', trigger: 'blur' }], ruleName: [{ required: true, message: '请输入规则名称', trigger: 'blur' }], metricId: [{ required: true, message: '请选择指标', trigger: 'change' }], operatorType: [{ required: true, message: '请选择比较符号', trigger: 'change' }], thresholdValue: [{ required: true, message: '请输入阈值', trigger: 'change' }] }
 const actionTitle = computed(() => ({ CONFIRM: '确认告警', ASSIGN: '分派负责人', RESOLVE: '提交处理结果', VERIFY: '复核处理结果' }[actionForm.action]))
 const metricLabel = (id: number) => { const item = metrics.value.find(metric => metric.id === id); return item ? `${item.metricName}（${item.metricCode}）` : `指标 ${id}` }
-const getList = async () => { loading.value = true; try { list.value = await DecisionAlertApi.getList(status.value || undefined) } finally { loading.value = false } }
+const getList = async () => { loading.value = true; try { list.value = await DecisionAlertApi.getList(status.value || undefined); checkedTime.value = dayjs() } finally { loading.value = false } }
 const getRules = async () => { ruleLoading.value = true; try { rules.value = await DecisionAlertApi.getRuleList(ruleMetricId.value) } finally { ruleLoading.value = false } }
 const loadCurrent = () => activeTab.value === 'alert' ? getList() : getRules()
-const openAction = (row: DecisionAlert, action: DecisionAlertActionRequest['action']) => { Object.assign(actionForm, { id: row.id, action, ownerUserId: row.ownerUserId, ownerName: row.ownerName, remark: '', verificationResult: action === 'VERIFY' ? 'PASS' : undefined }); actionVisible.value = true }
+const openAction = (row: DecisionAlert, action: DecisionAlertActionRequest['action']) => { Object.assign(actionForm, { id: row.id, action, ownerUserId: row.ownerUserId, ownerName: row.ownerName, dueDate: action === 'ASSIGN' ? row.dueDate : undefined, remark: '', verificationResult: action === 'VERIFY' ? 'PASS' : undefined }); actionVisible.value = true }
 const submitAction = async () => { if (actionForm.action === 'ASSIGN') { const user = users.value.find(item => item.id === actionForm.ownerUserId); if (!user) return message.warning('请选择负责人'); actionForm.ownerName = user.nickname } if (actionForm.action === 'RESOLVE' && !actionForm.remark?.trim()) return message.warning('请填写处理结果'); saving.value = true; try { await DecisionAlertApi.action({ ...actionForm }); message.success('操作成功'); actionVisible.value = false; await getList(); if (detailVisible.value) await showDetail({ id: actionForm.id } as DecisionAlert) } finally { saving.value = false } }
 const showDetail = async (row: DecisionAlert) => { [currentAlert.value, actions.value] = await Promise.all([DecisionAlertApi.get(row.id), DecisionAlertApi.getActions(row.id)]); detailVisible.value = true }
 const openRuleDialog = (row?: DecisionAlertRule) => { Object.assign(ruleForm, emptyRule(), row || {}); ruleDialogVisible.value = true }
@@ -118,10 +151,10 @@ const severityType = (v: string) => v === 'HIGH' || v === 'CRITICAL' ? 'danger' 
 const severityText = (v: string) => ({ LOW: '低', MEDIUM: '中', HIGH: '高', CRITICAL: '严重' }[v] || v)
 const statusType = (v: string) => ({ OPEN: 'danger', CONFIRMED: 'warning', PROCESSING: 'primary', RESOLVED: 'warning', CLOSED: 'success' }[v] || 'info') as any
 const statusText = (v?: string) => ({ OPEN: '待确认', CONFIRMED: '已确认', PROCESSING: '处理中', RESOLVED: '待复核', CLOSED: '已关闭' }[v || ''] || v || '未知')
-const actionText = (v: string) => ({ UPDATE: '持续异常', RECOVER: '指标恢复', TRIGGER: '触发告警', CONFIRM: '确认告警', ASSIGN: '分派负责人', RESOLVE: '提交处理', VERIFY: '复核告警' }[v] || v)
+const actionText = (v: string) => ({ DISABLE: '目标停用', UPDATE: '持续异常', RECOVER: '指标恢复', TRIGGER: '触发告警', CONFIRM: '确认告警', ASSIGN: '分派负责人', RESOLVE: '提交处理', VERIFY: '复核告警' }[v] || v)
 Promise.all([DecisionMetricApi.getList().then(data => metrics.value = data), getSimpleUserList().then(data => users.value = data), getList()])
 </script>
 
 <style scoped lang="scss">
-.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.rule-filter{display:flex;gap:12px}.metric-select{width:320px}.timeline-title{font-weight:600;margin-bottom:4px}.timeline-remark{margin-top:6px;color:var(--el-text-color-secondary);white-space:pre-wrap}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.rule-filter{display:flex;gap:12px}.metric-select{width:320px}.timeline-title{font-weight:600;margin-bottom:4px}.timeline-remark{margin-top:6px;color:var(--el-text-color-secondary);white-space:pre-wrap}
 </style>
