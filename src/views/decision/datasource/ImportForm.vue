@@ -1,5 +1,6 @@
 <template>
   <ContentWrap title="数据核对与同步监控">
+    <p v-if="!monitorError && checkedAt">已排程 {{ monitorRows.filter(r=>r.plan==='已排程').length }} / {{ templates.length }} 个模板。读取量为 SQL 返回行数，成功量包含更新已有记录。</p>
     <div class="toolbar">
       <el-radio-group v-model="monitorTab">
         <el-radio-button label="issues">同步异常 {{ syncAlerts.length }}</el-radio-button>
@@ -30,6 +31,11 @@
     <el-table v-else v-loading="monitorLoading" :data="monitorTab === 'issues' ? syncAlerts : monitorRows"
       border max-height="320" :empty-text="templates.length ? '最近执行及调度未发现异常' : '暂无同步模板'">
       <el-table-column prop="template.templateName" label="同步模板" min-width="150" />
+      <el-table-column prop="plan" label="定时同步" width="140" />
+      <el-table-column prop="target" label="写入表" min-width="145" />
+      <el-table-column prop="template.nextRunTime" label="下次调度" width="175">
+        <template #default="{row}">{{ row.plan==='已排程' ? formatDate(row.template.nextRunTime) : '-' }}</template>
+      </el-table-column>
       <el-table-column label="最近状态" width="110">
         <template #default="{row}">{{ runLabels[row.run?.status] || row.run?.status || '未执行' }}</template>
       </el-table-column>
@@ -38,7 +44,7 @@
         <template #default="{row}">{{ row.run?.readCount ?? '-' }} / {{ row.run?.successCount ?? '-' }} / {{ row.run?.failureCount ?? '-' }}</template>
       </el-table-column>
       <el-table-column label="核对结果" min-width="175">
-        <template #default="{row}">{{ row.problem || (row.run?.status === 'SUCCESS' ? '计数一致' : '待核对') }}</template>
+        <template #default="{row}">{{ row.problem || (row.run?.status === 'SUCCESS' ? '本批次计数一致' : '待核对') }}</template>
       </el-table-column>
       <el-table-column label="操作" width="110">
         <template #default="{row}"><el-button link type="primary" @click="showExecutions(row.template)">执行历史</el-button></template>
@@ -218,7 +224,7 @@ const mappingFormRef=ref<FormInstance>(), templateFormRef=ref<FormInstance>()
 const targetTables=['decision_fact','decision_finance_monthly','decision_consumable_monthly']
 const emptyMapping=():DecisionDataMapping=>({mappingCode:'',mappingName:'',targetTable:'decision_finance_monthly',mappingJson:'{\n  "fields": {},\n  "keyFields": [],\n  "requiredFields": [],\n  "types": {}\n}',requiredColumns:'',status:1})
 const mappingForm=reactive<DecisionDataMapping>(emptyMapping())
-const emptyTemplate=():DecisionSqlTemplate=>({templateCode:'',templateName:'',sourceType:'MYSQL',sqlContent:'',mappingId:undefined,scheduleEnabled:0,scheduleCron:'0 0/10 * * * ?',maxRetryCount:3,incrementalField:'',status:1,versionNo:'1.0'})
+const emptyTemplate=():DecisionSqlTemplate=>({templateCode:'',templateName:'',sourceType:'MYSQL',sqlContent:'',mappingId:undefined,scheduleEnabled:0,scheduleCron:'0 0/10 * * * ?',maxRetryCount:3,incrementalField:undefined,status:1,versionNo:'1.0'})
 const templateForm=reactive<DecisionSqlTemplate>(emptyTemplate())
 const validateMappingJson=(_rule:unknown,value:string,callback:(error?:Error)=>void)=>{try{const config=JSON.parse(value);if(!config.fields||typeof config.fields!=='object')return callback(new Error('映射定义必须包含 fields'));if(!Array.isArray(config.keyFields)||config.keyFields.length===0)return callback(new Error('请至少配置一个业务主键 keyFields'));callback()}catch{return callback(new Error('映射定义不是有效的 JSON'))}}
 const mappingRules:FormRules={mappingCode:[{required:true,message:'请输入映射编码'}],mappingName:[{required:true,message:'请输入映射名称'}],targetTable:[{required:true,message:'请选择目标表'}],mappingJson:[{required:true,message:'请输入映射定义'},{validator:validateMappingJson,trigger:'blur'}]}
@@ -231,7 +237,7 @@ const loadSync=async()=>{syncLoading.value=true;try{templates.value=await Decisi
 const loadSources=async()=>{sources.value=await DecisionDataSourceApi.getList()}
 const openMapping=(row?:DecisionDataMapping)=>{Object.assign(mappingForm,emptyMapping(),row||{});mappingVisible.value=true}
 const saveMapping=async()=>{if(!await mappingFormRef.value?.validate())return;saving.value=true;try{JSON.parse(mappingForm.mappingJson);mappingForm.id?await DecisionMappingApi.update(mappingForm):await DecisionMappingApi.create(mappingForm);message.success('保存成功');mappingVisible.value=false;await loadMappings()}finally{saving.value=false}}
-const openTemplate=(row?:DecisionSqlTemplate)=>{Object.assign(templateForm,emptyTemplate(),row||{});templateVisible.value=true}
+const openTemplate=(row?:DecisionSqlTemplate)=>{Object.assign(templateForm,{id:undefined,sourceId:undefined,parameterSchema:undefined},emptyTemplate(),row||{});templateVisible.value=true}
 const sourceChanged=(id?:number)=>{const source=sources.value.find(x=>x.id===id);if(source)templateForm.sourceType=source.sourceType;if(!availableMappings.value.some(x=>x.id===templateForm.mappingId))templateForm.mappingId=undefined}
 const saveTemplate=async()=>{if(!await templateFormRef.value?.validate())return;templateSaving.value=true;try{templateForm.id?await DecisionSyncApi.updateTemplate(templateForm):await DecisionSyncApi.createTemplate(templateForm);message.success('模板已保存');templateVisible.value=false;await loadSync()}finally{templateSaving.value=false}}
 const trigger=async(row:DecisionSqlTemplate)=>{if(!row.id)return;triggeringId.value=row.id;try{await DecisionSyncApi.trigger(row.id);message.success('同步任务已创建');await showExecutions(row)}finally{triggeringId.value=undefined}}
@@ -254,7 +260,7 @@ const fileChanged=(file:UploadFile)=>{selectedFile.value=file.raw;preview.value=
 const formData=()=>{const data=new FormData();data.append('file',selectedFile.value as Blob);return data}
 const previewFile=async()=>{if(!selectedFile.value)return;previewing.value=true;try{preview.value=await DecisionImportApi.previewExcel(formData())}finally{previewing.value=false}}
 const confirmImport=async()=>{if(!selectedFile.value)return;importing.value=true;try{await DecisionImportApi.confirmExcel(formData());message.success('导入完成');importVisible.value=false;await loadBatches()}finally{importing.value=false}}
-const monitorTab = ref('issues')
+const monitorTab = ref('all')
 const monitorError = ref(false)
 const monitorLoading = ref(false)
 const checkedAt = ref(0)
@@ -269,8 +275,12 @@ const monitorRows = computed(() => {
   return templates.value.map(template => {
     const run = template.id ? runs.get(template.id) : undefined
     const batch = run?.importBatchId ? byId.get(run.importBatchId) : undefined
+    const map=mappings.value.find(m=>m.id===template.mappingId)
+    const plan=!template.sourceId?'未绑定数据源':template.status!==1?'模板停用':
+      template.scheduleEnabled!==1?'仅手动':!map || map.status!==1?'映射不可用':
+      !template.nextRunTime?'无下次调度':'已排程'
     return {
-      template, run, lastTime: run?.startedTime || run?.finishedTime,
+      plan,target:map?.targetTable || '-',template, run, lastTime: run?.startedTime || run?.finishedTime,
       problem: syncProblems(template, run, batch, checkedAt.value).join('；')
     }
   })
@@ -280,7 +290,7 @@ const refreshMonitor = async () => {
   if (monitorLoading.value) return
   monitorLoading.value = true
   try {
-    const [runs] = await Promise.all([DecisionSyncApi.latest(), loadBatches(), loadSync()])
+    const [runs] = await Promise.all([DecisionSyncApi.latest(), loadBatches(), loadSync(), loadMappings()])
     latest.value = runs
     checkedAt.value = Date.now()
     monitorError.value = false
@@ -290,7 +300,7 @@ const refreshMonitor = async () => {
     monitorLoading.value = false
   }
 }
-Promise.all([loadMappings(),refreshMonitor(),loadSources()])
+Promise.all([refreshMonitor(),loadSources()])
 </script>
 
 <style scoped lang="scss">

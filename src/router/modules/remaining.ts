@@ -55,17 +55,20 @@ const remainingRouter: AppRouteRecordRaw[] = [
     component: Layout,
     redirect: import.meta.env.VITE_APP_EDITION === 'decision' ? '/decision/dashboard' : '/index',
     name: 'Home',
-    meta: {},
+    meta: { hidden: import.meta.env.VITE_APP_EDITION === 'decision' },
     children: [
       {
         path: 'index',
+        ...(import.meta.env.VITE_APP_EDITION === 'decision' ? { redirect: '/decision/dashboard' } : {}),
         component: () => import('@/views/Home/Index.vue'),
         name: 'Index',
         meta: {
           title: t('router.home'),
+          hidden: import.meta.env.VITE_APP_EDITION === 'decision',
+          noTagsView: import.meta.env.VITE_APP_EDITION === 'decision',
           icon: 'ep:home-filled',
           noCache: false,
-          affix: true
+          affix: import.meta.env.VITE_APP_EDITION !== 'decision'
         }
       }
     ]

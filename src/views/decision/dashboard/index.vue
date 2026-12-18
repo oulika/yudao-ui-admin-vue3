@@ -1,7 +1,7 @@
 <template>
   <ContentWrap>
     <div class="dashboard-header">
-      <div><h2>医院运营辅助决策系统</h2><p>卡片和图表由“驾驶舱配置”统一维护。</p></div>
+      <div><h2>医院运营辅助决策系统</h2><p>运营变化与数据核对</p></div>
       <div class="header-actions">
         <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD" range-separator="至"
           start-placeholder="开始日期" end-placeholder="结束日期" :shortcuts="dateShortcuts" :clearable="false"
@@ -16,6 +16,18 @@
   <el-alert v-if="!loading && (staleCount || missingCount || reviewCount)" type="warning" :closable="false" class="mb-16">
     <template #title>待更新 {{ staleCount }} 项，区间无数据 {{ missingCount }} 项，覆盖或同步待核 {{ reviewCount }} 项。</template>
   </el-alert>
+  <ContentWrap v-if="focus.length" :title="'运营变化 · 截至 '+cutoff+' 的 7 天与此前 7 天'">
+    <el-table :data="focus" size="small">
+      <el-table-column prop="name" label="指标" min-width="175" />
+      <el-table-column prop="previous" label="前 7 天" align="right" width="95" />
+      <el-table-column prop="current" label="近 7 天" align="right" width="95" />
+      <el-table-column prop="delta" label="增减量" align="right" width="90" />
+      <el-table-column prop="change" label="变化率" align="right" min-width="105" />
+      <el-table-column label="核对重点" min-width="260">
+        <template #default="{row}">{{ row.issue || row.question }}</template>
+      </el-table-column>
+    </el-table>
+  </ContentWrap>
   <el-row :gutter="16">
     <el-col v-for="card in visibleCards" :key="card.key" :xs="24" :sm="12" :md="8" :lg="6" class="mb-16">
       <el-card shadow="never" class="metric-card">
@@ -51,6 +63,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { EChartsOption } from 'echarts'
 import dayjs from 'dayjs'
+import { weekly, questions } from './weekly'
 import DataHealth from './DataHealth.vue'
 import { dailySeries, latestRanking } from './chartData'
 import request from '@/config/axios'
@@ -176,9 +189,12 @@ const chartOptions = (config: DecisionDashboardWidget, records: DecisionIndicato
     series: [seriesType === 'bar' ? { type: 'bar', data } : { type: 'line', data, connectNulls: false, showAllSymbol: !!daily }] }
 }
 let sequence = 0
+const focus=ref<Array<ReturnType<typeof weekly> & {name:string; question:string}>>([])
+const cutoff=computed(()=>dateRange.value[1] < dayjs().format('YYYY-MM-DD') ? dateRange.value[1] : dayjs().subtract(1,'day').format('YYYY-MM-DD'))
 const loadDashboard = async () => {
   const run = ++sequence
   loading.value = true
+  focus.value=[]
   metrics.value = []
   charts.value = []
   refreshedAt.value = '-'
@@ -197,7 +213,9 @@ const loadDashboard = async () => {
       if (!cache.has(key)) cache.set(key, DecisionDashboardApi.getTrend(metricId, { dimensionType: dimensionType || undefined, startDate, endDate }).then(items => items.map(normalize)))
       return cache.get(key)!
     }
-    const metricIds = Array.from(new Set(widgets.value.map(item => item.metricId)))
+    const compare = dayjs(cutoff.value).diff(dayjs(startDate),'day') >= 13
+      ? catalog.value.filter(m=>m.id && m.aggregationPeriod==='DAY' && Object.prototype.hasOwnProperty.call(questions,m.metricCode)) : []
+    const metricIds = Array.from(new Set([...widgets.value.map(item => item.metricId), ...compare.map(m=>m.id!)]))
     const totals = new Map<number, DecisionIndicatorSnapshot[]>()
     const errors = new Set<number>()
     await Promise.all(metricIds.map(async id => {
@@ -213,6 +231,14 @@ const loadDashboard = async () => {
     metrics.value = metricIds.map(id => errors.has(id)
       ? { metricId: id, dataStatus: 'MISSING' as const, warning: '指标读取失败，请刷新重试' }
       : metricFromSnapshots(id, totals.get(id)!, tasks))
+    focus.value=compare.map(m=>{
+      const id=m.id!
+      const warning=metrics.value.find(x=>x.metricId===id)?.warning
+      const rows=totals.get(id) || []
+      const result=errors.has(id)?{issue:'指标读取失败'}:warning?{issue:warning}:!rows.length?
+        {issue:'暂无汇总快照，请核对导入治理中的模板、执行记录和指标版本'}:weekly(rows,cutoff.value)
+      return {name:m.metricName+'（'+(m.unit || '次')+'）',question:questions[m.metricCode],...result}
+    })
     const loadedCharts = await Promise.all(widgets.value.filter(item => item.widgetType !== 'CARD').map(async config => {
       try {
         if (errors.has(config.metricId)) throw new Error('读取失败')
